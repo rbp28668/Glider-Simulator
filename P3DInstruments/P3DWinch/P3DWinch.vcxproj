@@ -145,67 +145,30 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Aerofoil_FX_02_196.cpp" />
-    <ClCompile Include="Aerofoil_FX_60_126.cpp" />
-    <ClCompile Include="Aerofoil_NACA0010.cpp" />
-    <ClCompile Include="control_inputs.cpp" />
-    <ClCompile Include="ground_contact.cpp" />
     <ClCompile Include="Joystick.cpp" />
     <ClCompile Include="LaunchController.cpp" />
-    <ClCompile Include="model.cpp" />
     <ClCompile Include="P3DEvent.cpp" />
     <ClCompile Include="P3DWinch.cpp" />
-    <ClCompile Include="panel.cpp" />
     <ClCompile Include="SimplePlayer.cpp" />
-    <ClCompile Include="Simulation.cpp" />
-    <ClCompile Include="winch.cpp" />
-    <ClCompile Include="Spline.cpp" />
     <ClCompile Include="state_input.cpp" />
     <ClCompile Include="state_output.cpp" />
     <ClCompile Include="stdafx.cpp" />
-    <ClCompile Include="TestBase.cpp" />
-    <ClCompile Include="TestFinEffect.cpp" />
-    <ClCompile Include="TestFuselageEffect.cpp" />
-    <ClCompile Include="TestTailplaneEffect.cpp" />
-    <ClCompile Include="TestWingEffect.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="aerofoil.h" />
-    <ClInclude Include="Aerofoil_FX_02_196.h" />
-    <ClInclude Include="Aerofoil_FX_60_126.h" />
-    <ClInclude Include="Aerofoil_NACA0010.h" />
-    <ClInclude Include="aircraft_params.h" />
-    <ClInclude Include="ask21.h" />
     <ClInclude Include="com_ptr.h" />
-    <ClInclude Include="contact_point.h" />
-    <ClInclude Include="control_inputs.h" />
-    <ClInclude Include="ground_contact.h" />
-    <ClInclude Include="sim_types.h" />
     <ClInclude Include="Timer.h" />
     <ClInclude Include="Joystick.h" />
     <ClInclude Include="LaunchController.h" />
-    <ClInclude Include="local_math.h" />
-    <ClInclude Include="model.h" />
     <ClInclude Include="P3DEvent.h" />
-    <ClInclude Include="panel.h" />
-    <ClInclude Include="quaternion.h" />
     <ClInclude Include="SimplePlayer.h" />
-    <ClInclude Include="simulation.h" />
-    <ClInclude Include="Spline.h" />
     <ClInclude Include="state_input.h" />
     <ClInclude Include="state_output.h" />
-    <ClInclude Include="state_vector.h" />
     <ClInclude Include="stdafx.h" />
-    <ClInclude Include="TestBase.h" />
-    <ClInclude Include="TestFinEffect.h" />
-    <ClInclude Include="TestFuselageEffect.h" />
-    <ClInclude Include="TestTailplaneEffect.h" />
-    <ClInclude Include="TestWingEffect.h" />
-    <ClInclude Include="v3d.h" />
-    <ClInclude Include="winch.h" />
-    <ClInclude Include="world.h" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FlightModel\FlightModel.vcxproj">
+      <Project>{f62da383-b461-4409-bca4-a85e49341d8f}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\P3DCommon\P3DCommon.vcxproj">
       <Project>{863d5727-3e2e-4158-b8a3-6c943ca31c61}</Project>
     </ProjectReference>

@@ -5,9 +5,9 @@
 
 #include "state_input.h"
 #include "state_output.h"
-#include "control_inputs.h"
-#include "state_vector.h"
-#include "simulation.h"
+#include "../FlightModel/control_inputs.h"
+#include "../FlightModel/state_vector.h"
+#include "../FlightModel/simulation.h"
 #include "Timer.h"
 
 

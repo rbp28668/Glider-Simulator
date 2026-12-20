@@ -12,17 +12,10 @@
 #include "../P3DCommon/SimObjectDataRequest.h"
 #include "../P3DCommon/Folder.h"
 
-#include "simulation.h"
+#include "../FlightModel/simulation.h"
 #include "Joystick.h"
 #include "state_input.h"
 
-#ifndef NDEBUG
-#include "TestFinEffect.h"
-#include "TestTailplaneEffect.h"
-#include "TestWingEffect.h"
-#include "TestFuselageEffect.h"
-
-#endif
 
 int main(int argc, char* argv[])
 {
@@ -131,34 +124,6 @@ int main(int argc, char* argv[])
     //player.Play(file);
 
     //player.SetVolume(2);
-
-
-#ifndef NDEBUG // never in production!
-    if(test){
-        //Aerofoil_NACA0010 naca0010;
-        //std::cout << "---- NACA0010 -----" << std::endl;
-        //for (int i = 0; i < 360; ++i) {
-        //    float aoa = float(i) * float(3.14159265358979 / 180); // in radians
-        //    auto coeffs = naca0010.coefficients_at(aoa);
-        //    std::cout << i << ',' << coeffs.Cl << ',' << coeffs.Cd << ',' << coeffs.Cm << std::endl;
-        //}
-        //std::cout << "---- NACA0010 -----" << std::endl;
-
-        TestFinEffect testFinEffect;
-        testFinEffect.test_all();
-
-        TestTailplaneEffect testTailplaneEffect;
-        testTailplaneEffect.test_all();
-
-        TestWingEffect testWingEffect;
-        testWingEffect.test_all();
-
-        TestFuselageEffect testFuselageEffect;
-        testFuselageEffect.test_all();
-
-    }
-#endif
-
 
     Simulation simulation;
     Prepar3D* p3D = new Prepar3D("Winch", verbose);

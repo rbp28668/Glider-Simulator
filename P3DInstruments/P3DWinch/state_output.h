@@ -2,7 +2,6 @@
 
 #include "..\P3DCommon\simobjectdata.h"
 #include "sim_types.h"
-#include "state_vector.h"
 
 class Prepar3D;
 

@@ -18,37 +18,10 @@
     <ClCompile Include="P3DWinch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Spline.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="stdafx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Aerofoil_NACA0010.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Aerofoil_FX_02_196.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Aerofoil_FX_60_126.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Joystick.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Simulation.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="model.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="panel.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="control_inputs.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="ground_contact.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="state_input.cpp">
@@ -60,24 +33,6 @@
     <ClCompile Include="P3DEvent.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="TestFinEffect.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TestBase.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TestTailplaneEffect.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TestWingEffect.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TestFuselageEffect.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="winch.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="SimplePlayer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -86,64 +41,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="quaternion.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Spline.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="v3d.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="stdafx.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="state_vector.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Aerofoil_NACA0010.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Aerofoil_FX_02_196.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Aerofoil_FX_60_126.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="aerofoil.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="world.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="aircraft_params.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="ask21.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="contact_point.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="control_inputs.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="ground_contact.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="local_math.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="model.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="panel.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="simulation.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="winch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Joystick.h">
@@ -158,21 +56,6 @@
     <ClInclude Include="P3DEvent.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="TestFinEffect.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="TestBase.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="TestTailplaneEffect.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="TestWingEffect.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="TestFuselageEffect.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="SimplePlayer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -180,9 +63,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Timer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="sim_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="com_ptr.h">

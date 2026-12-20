@@ -1,6 +1,6 @@
 #include "LaunchController.h"
 #include "../P3DCommon/Prepar3D.h"
-#include "simulation.h"
+#include "../FlightModel/simulation.h"
 
 void LaunchController::setResourceFolder(const Directory& folder) {
 	resourceFolder = folder;
