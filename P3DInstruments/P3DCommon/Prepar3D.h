@@ -19,6 +19,8 @@ class SimObjectDataRequest;
 class ExternalSim;
 
 
+
+
 // Get the underlying int (or underlying type) of an enum value.
 // Use when you have enum class ... and want to convert to an integer.
 template <typename E>
@@ -39,6 +41,13 @@ public:
 		virtual void quitEvent() {}
 	};
 
+	// Interface for receiving SimConnect facility data responses.
+	class FacilityHandler {
+	public:
+		virtual ~FacilityHandler() = default;
+		virtual void onAirportList(SIMCONNECT_RECV_AIRPORT_LIST* pData) {}
+	};
+
 private:
 
 
@@ -55,8 +64,12 @@ private:
 	// Provides a sequence number for calls or event IDs.
 	LONG volatile requestIdSequence;
 
-	CriticalSection eventHandersGuard;
+	CriticalSection eventHandersGuard; 
 	std::list<SystemEventHandler*> systemEventHandlers;
+
+	CriticalSection facilityHandlersGuard;
+	std::list<FacilityHandler*> facilityHandlers;
+
 
 	SimObjectList simObjects; // keyed by object ID (eventually).
 	SimObjectDataRequestList dataRequests; // keyed by request ID
@@ -132,6 +145,7 @@ private:
 	void handleAssignedObjectId(SIMCONNECT_RECV* pData);
 	void handleWeatherObservation(SIMCONNECT_RECV* pData);
 	void handleObjectAddRemove(SIMCONNECT_RECV* pData);
+	void handleAirportList(SIMCONNECT_RECV* pData);
 
 #ifdef USE_EXTERNAL_SIM
 	void handleExternalSimCreate(SIMCONNECT_RECV_EXTERNAL_SIM_CREATE* pData);
@@ -183,10 +197,15 @@ public:
 	void registerSystemEventHandler(SystemEventHandler* handler);
 	void unRegisterSystemEventHandler(SystemEventHandler* handler);
 
+	// Register/unregister facility handlers (get data on airports etc)
+	void registerFacilityHandler(FacilityHandler* handler);
+    void unRegisterFacilityEventHandler(FacilityHandler* handler);
+
 	virtual void aircraftAdded(DWORD objectId);
 	virtual void aircraftRemoved(DWORD objectId);
 
 	Prepar3D(const char* appName, bool verbose = false);
 	virtual ~Prepar3D(void);
 };
+
 

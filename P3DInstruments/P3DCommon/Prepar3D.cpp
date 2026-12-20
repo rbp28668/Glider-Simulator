@@ -13,7 +13,7 @@
 
 // Folder in documents that P3D uses for its files.
 //char* Prepar3D::DOCUMENTS; = "Prepar3D v4 Files";
-//Lockheed Martin« Prepar3D« v5 5.3 Build 17.28160
+//Lockheed Martinï¿½ Prepar3Dï¿½ v5 5.3 Build 17.28160
 
 /// <summary>
 /// Event definitions.  Used as a lookup table to convert event IDs to the corresponding strings
@@ -333,6 +333,30 @@ void Prepar3D::handleObjectAddRemove(SIMCONNECT_RECV* pData) {
 	}
 }
 
+//=========================================================================================
+// FACILITY HANDLERS
+//=========================================================================================
+
+void Prepar3D::handleAirportList(SIMCONNECT_RECV* pData) {
+	SIMCONNECT_RECV_AIRPORT_LIST* pal = reinterpret_cast<SIMCONNECT_RECV_AIRPORT_LIST*>(pData);
+	CriticalSection::Lock lock(facilityHandlersGuard);
+	for (auto iter = facilityHandlers.begin(); iter != facilityHandlers.end(); ++iter) {
+		(*iter)->onAirportList(pal);
+	}
+}
+
+void Prepar3D::registerFacilityHandler(FacilityHandler* handler) {
+	CriticalSection::Lock lock(facilityHandlersGuard);
+	facilityHandlers.push_back(handler);
+}
+
+
+void Prepar3D::unRegisterFacilityEventHandler(FacilityHandler* handler) {
+	CriticalSection::Lock lock(facilityHandlersGuard);
+	facilityHandlers.remove(handler);
+}
+
+
 #ifdef USE_EXTERNAL_SIM
 void Prepar3D::handleExternalSimCreate(SIMCONNECT_RECV_EXTERNAL_SIM_CREATE* pData)
 {
@@ -441,6 +465,12 @@ void Prepar3D::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 	case SIMCONNECT_RECV_ID_EVENT_OBJECT_ADDREMOVE:
 		handleObjectAddRemove(pData);
 		break;
+
+	case SIMCONNECT_RECV_ID_AIRPORT_LIST:
+		handleAirportList(pData);
+		break;
+
+	
 
 #ifdef USE_EXTERNAL_SIM
 	case SIMCONNECT_RECV_ID_EXTERNAL_SIM_CREATE:
