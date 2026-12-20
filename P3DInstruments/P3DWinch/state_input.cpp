@@ -12,23 +12,23 @@
 
 
 
-
+// Note - SIM_INPUT_DATATYPE must match type for NumberT
 
 SimObjectData::DataItem StateInput::dataItems[] = {
 	// Aircraft state - use individual FLOAT32 variables (not STRUCT XYZ) so SimConnect honours unit conversion
-	{"VELOCITY BODY X","meters per second", SIMCONNECT_DATATYPE_FLOAT32},	//	True lateral speed, relative to aircraft axis
-	{"VELOCITY BODY Y","meters per second", SIMCONNECT_DATATYPE_FLOAT32},	//	True vertical speed, relative to aircraft axis
-	{"VELOCITY BODY Z","meters per second", SIMCONNECT_DATATYPE_FLOAT32},	//	True longitudinal speed, relative to aircraft axis
-	{"ROTATION VELOCITY BODY X","radians per second", SIMCONNECT_DATATYPE_FLOAT32},	//	Rotation relative to aircraft axis (pitch rate)
-	{"ROTATION VELOCITY BODY Y","radians per second", SIMCONNECT_DATATYPE_FLOAT32},	//	Rotation relative to aircraft axis (yaw rate)
-	{"ROTATION VELOCITY BODY Z","radians per second", SIMCONNECT_DATATYPE_FLOAT32},	//	Rotation relative to aircraft axis (roll rate)
-	{"PLANE PITCH DEGREES","Radians",SIMCONNECT_DATATYPE_FLOAT32},
-	{"PLANE BANK DEGREES", "Radians",SIMCONNECT_DATATYPE_FLOAT32},
-	{"PLANE HEADING DEGREES TRUE","Radians",SIMCONNECT_DATATYPE_FLOAT32},
+	{"VELOCITY BODY X","meters per second", SIM_INPUT_DATATYPE},	//	True lateral speed, relative to aircraft axis
+	{"VELOCITY BODY Y","meters per second", SIM_INPUT_DATATYPE},	//	True vertical speed, relative to aircraft axis
+	{"VELOCITY BODY Z","meters per second", SIM_INPUT_DATATYPE},	//	True longitudinal speed, relative to aircraft axis
+	{"ROTATION VELOCITY BODY X","radians per second", SIM_INPUT_DATATYPE},	//	Rotation relative to aircraft axis (pitch rate)
+	{"ROTATION VELOCITY BODY Y","radians per second", SIM_INPUT_DATATYPE},	//	Rotation relative to aircraft axis (yaw rate)
+	{"ROTATION VELOCITY BODY Z","radians per second", SIM_INPUT_DATATYPE},	//	Rotation relative to aircraft axis (roll rate)
+	{"PLANE PITCH DEGREES","Radians",SIM_INPUT_DATATYPE},
+	{"PLANE BANK DEGREES", "Radians",SIM_INPUT_DATATYPE},
+	{"PLANE HEADING DEGREES TRUE","Radians",SIM_INPUT_DATATYPE},
 	
-	{"PLANE LATITUDE","Radians", SIMCONNECT_DATATYPE_FLOAT32}, //	Latitude of aircraft, North is positive, South negative	Radians	Y -
-	{"PLANE LONGITUDE","Radians", SIMCONNECT_DATATYPE_FLOAT32}, //	Longitude of aircraft, East is positive, West negative	Radians	Y -
-	{"PLANE ALTITUDE","Meters", SIMCONNECT_DATATYPE_FLOAT32}, //	Altitude of aircraft	Feet	Y
+	{"PLANE LATITUDE","Radians", SIM_INPUT_DATATYPE}, //	Latitude of aircraft, North is positive, South negative	Radians	Y -
+	{"PLANE LONGITUDE","Radians", SIM_INPUT_DATATYPE}, //	Longitude of aircraft, East is positive, West negative	Radians	Y -
+	{"PLANE ALTITUDE","Meters", SIM_INPUT_DATATYPE}, //	Altitude of aircraft	Feet	Y
 
 	// Controls
 	{"RUDDER POSITION", "Position", SIMCONNECT_DATATYPE_FLOAT32}, //	Rudder input deflection[-1.0:Full Left, 1.0 : Full Right]	Position	Y -
@@ -41,10 +41,10 @@ SimObjectData::DataItem StateInput::dataItems[] = {
 	{"SIM TIME","Seconds", SIMCONNECT_DATATYPE_FLOAT64}, //	The elapsed simulation time	Seconds
 
 	// World information
-	{"AMBIENT WIND X", "meters per second", SIMCONNECT_DATATYPE_FLOAT32}, //	Wind component in East / West direction.Feet per second	N -
-	{"AMBIENT WIND Y", "meters per second", SIMCONNECT_DATATYPE_FLOAT32}, //		Wind component in vertical direction.Feet per second	N -
-	{"AMBIENT WIND Z", "meters per second", SIMCONNECT_DATATYPE_FLOAT32}, //		Wind component in North / South direction.Feet per second	N -
-	{"GROUND ALTITUDE", "meters", SIMCONNECT_DATATYPE_FLOAT32}, //		Altitude of surface	Meters	N	-
+	{"AMBIENT WIND X", "meters per second", SIM_INPUT_DATATYPE}, //	Wind component in East / West direction.Feet per second	N -
+	{"AMBIENT WIND Y", "meters per second", SIM_INPUT_DATATYPE}, //		Wind component in vertical direction.Feet per second	N -
+	{"AMBIENT WIND Z", "meters per second", SIM_INPUT_DATATYPE}, //		Wind component in North / South direction.Feet per second	N -
+	{"GROUND ALTITUDE", "meters", SIM_INPUT_DATATYPE}, //		Altitude of surface	Meters	N	-
 
 	{"SIM ON GROUND","",SIMCONNECT_DATATYPE_INT32},
 };
@@ -94,6 +94,21 @@ void StateInput::tickModel(const Data& data)
 		sendOutput();
 	}
 
+	StateVector<NumberT>& state = pFlightModel->get_state();
+	//state.set_orientation(Quaternion<NumberT>::from_euler_angles(-data.bank, -data.pitch, data.heading)); // negate bank & pitch: P3D LH→NED RH
+	//state.set_velocity(data.velocity_body_z, data.velocity_body_x, -data.velocity_body_y); // polar vector: convert from P3D to NED
+	//state.set_angular_velocity(-data.rotation_velocity_body_z, -data.rotation_velocity_body_x, data.rotation_velocity_body_y); // pseudovector: signs flip vs polar
+
+
+	// Reset position from model.
+	if(reInitFromP3D) {
+		auto posX = (data.latitude - start_lat) *  metresPerRadianLat;  // North
+		auto posY = (data.longitude - start_lon) * metresPerRadianLon;  // East
+		auto posZ = -data.altitude; // +pFlightModel->zOffset(); // Down
+
+		state.set_position(posX, posY, posZ);
+	}
+
 	ControlInputs controls;
 	controls.aileron = data.aileron;
 	controls.elevator = data.elevator;
@@ -128,13 +143,16 @@ void StateInput::tickModel(const Data& data)
 void StateInput::sendOutput()
 {
 	const StateVector<NumberT>& sv = pFlightModel->get_state();
+	const NumberT metresToFeet = 3.28083989501;
 
 	StateOutput::Data* pData = pOutput->getData();
 	auto pos = sv.position(); // Position in meters NED
 	pData->latitude = start_lat + pos[0] / metresPerRadianLat;  // North
 	pData->longitude = start_lon + pos[1] / metresPerRadianLon;  // East
-	pData->altitude = -pos[2]; // Down
+	pData->altitude = (-pos[2] ) *metresToFeet; // +pFlightModel->zOffset(); // Down
 
+	//auto posZ = -data.altitude - pFlightModel->zOffset();
+    
 	auto orientation = sv.orientation();
 	auto rpy = orientation.to_euler();  // as roll, pitch and yaw
 
@@ -143,14 +161,14 @@ void StateInput::sendOutput()
 	pData->heading = rpy[2];
 
 	auto v = sv.velocity();
-	pData->velocity_body_z = v[0];
-	pData->velocity_body_x = v[1];
-	pData->velocity_body_y = -v[2];
+	pData->velocity_body_z = v[0] * metresToFeet;
+	pData->velocity_body_x = v[1] * metresToFeet;
+	pData->velocity_body_y = -v[2] * metresToFeet;
 
 	auto linear_acceleration = pFlightModel->get_linear_acceleration();
-	pData->acceleration_body_z = linear_acceleration[0];
-	pData->acceleration_body_x = linear_acceleration[1];
-	pData->acceleration_body_y = -linear_acceleration[2];
+	pData->acceleration_body_z = linear_acceleration[0] * metresToFeet;
+	pData->acceleration_body_x = linear_acceleration[1] * metresToFeet;
+	pData->acceleration_body_y = -linear_acceleration[2] * metresToFeet;
 
 
 	// Angular velocity/acceleration are pseudovectors: signs flip vs polar vectors
@@ -165,6 +183,17 @@ void StateInput::sendOutput()
 	pData->rotation_acceleration_body_x = -angular_acceleration[1];
 	pData->rotation_acceleration_body_y = angular_acceleration[2];
 
+	// Set world values - need to rotate
+	// We've got orientation, velocity v, and linear_acceleration.
+	auto world_velocity = orientation.rotate_vector(v);
+	pData->velocity_world_z = world_velocity[0] * metresToFeet;
+	pData->velocity_world_x = world_velocity[1] * metresToFeet;
+	pData->velocity_world_y = -world_velocity[2] * metresToFeet;
+
+	auto world_acceleration = orientation.rotate_vector(linear_acceleration);
+	pData->acceleration_world_z = world_acceleration[0] * metresToFeet;
+	pData->acceleration_world_x = world_acceleration[1] * metresToFeet;
+	pData->acceleration_world_y = -world_acceleration[2] * metresToFeet;
 
 	pOutput->sendData();
 }
@@ -179,10 +208,11 @@ int StateInput::itemCount() {
 
 void StateInput::engage() {
 
-	events.dispatchEvent(P3DEvent::FREEZE_LATITUDE_LONGITUDE_SET, 1);
-	events.dispatchEvent(P3DEvent::FREEZE_ALTITUDE_SET, 1);
-	events.dispatchEvent(P3DEvent::FREEZE_ATTITUDE_SET, 1);
-
+	if (!keepP3DModel) {
+		events.dispatchEvent(P3DEvent::FREEZE_LATITUDE_LONGITUDE_SET, 1);
+		events.dispatchEvent(P3DEvent::FREEZE_ALTITUDE_SET, 1);
+		events.dispatchEvent(P3DEvent::FREEZE_ATTITUDE_SET, 1);
+	}
 	initialised = false;
 	engaged = true;
 	std::cout << "ENGAGED" << std::endl;
@@ -192,10 +222,11 @@ void StateInput::disengage() {
 	initialised = false;
 	engaged = false;
 
-	events.dispatchEvent(P3DEvent::FREEZE_LATITUDE_LONGITUDE_SET, 0);
-	events.dispatchEvent(P3DEvent::FREEZE_ALTITUDE_SET, 0);
-	events.dispatchEvent(P3DEvent::FREEZE_ATTITUDE_SET, 0);
-
+	if (!keepP3DModel) {
+		events.dispatchEvent(P3DEvent::FREEZE_LATITUDE_LONGITUDE_SET, 0);
+		events.dispatchEvent(P3DEvent::FREEZE_ALTITUDE_SET, 0);
+		events.dispatchEvent(P3DEvent::FREEZE_ATTITUDE_SET, 0);
+	}
 	std::cout << "DISENGAGED" << std::endl;
 
 }

@@ -2,6 +2,7 @@
 
 #include "..\P3DCommon\simobjectdata.h"
 #include "..\P3DCommon\Folder.h"
+#include "sim_types.h"
 #include "P3DEvent.h"
 #include "LaunchController.h"
 
@@ -19,21 +20,21 @@ class StateInput :public SimObjectData
 	struct Data {
 
 		// Body velocity components (m/s) - individual FLOAT32 so SimConnect converts units
-		float velocity_body_x;		// lateral speed (right positive)
-		float velocity_body_y;		// vertical speed (up positive)
-		float velocity_body_z;		// longitudinal speed (forward positive)
+		NumberT velocity_body_x;		// lateral speed (right positive)
+		NumberT velocity_body_y;		// vertical speed (up positive)
+		NumberT velocity_body_z;		// longitudinal speed (forward positive)
 		// Body rotation velocity components (rad/s)
-		float rotation_velocity_body_x;	// pitch rate
-		float rotation_velocity_body_y;	// yaw rate
-		float rotation_velocity_body_z;	// roll rate
+		NumberT rotation_velocity_body_x;	// pitch rate
+		NumberT rotation_velocity_body_y;	// yaw rate
+		NumberT rotation_velocity_body_z;	// roll rate
 		
-		float pitch;//{ "PLANE PITCH DEGREES","Radians",SIMCONNECT_DATATYPE_FLOAT32 },
-		float bank; //{ "PLANE BANK DEGREES", "Radians",SIMCONNECT_DATATYPE_FLOAT32 },
-		float heading;//{ "PLANE HEADING DEGREES TRUE","Radians",SIMCONNECT_DATATYPE_FLOAT32 },
+		NumberT pitch;//{ "PLANE PITCH DEGREES","Radians",SIMCONNECT_DATATYPE_FLOAT32 },
+		NumberT bank; //{ "PLANE BANK DEGREES", "Radians",SIMCONNECT_DATATYPE_FLOAT32 },
+		NumberT heading;//{ "PLANE HEADING DEGREES TRUE","Radians",SIMCONNECT_DATATYPE_FLOAT32 },
 	
-		float latitude; // {"PLANE LATITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32}, //	Latitude of aircraft, North is positive, South negative	Radians	Y -
-		float longitude; // { "PLANE LONGITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32 }, //	Longitude of aircraft, East is positive, West negative	Radians	Y -
-		float altitude; // { "PLANE ALTITUDE", "Meters", SIMCONNECT_DATATYPE_FLOAT32 }, //	Altitude of aircraft	Feet	Y
+		NumberT latitude; // {"PLANE LATITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32}, //	Latitude of aircraft, North is positive, South negative	Radians	Y -
+		NumberT longitude; // { "PLANE LONGITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32 }, //	Longitude of aircraft, East is positive, West negative	Radians	Y -
+		NumberT altitude; // { "PLANE ALTITUDE", "Meters", SIMCONNECT_DATATYPE_FLOAT32 }, //	Altitude of aircraft	Feet	Y
 
 		float rudder;   //{ "RUDDER POSITION", "Position", SIMCONNECT_DATATYPE_FLOAT32 }, //	Rudder input deflection[-1.0:Full Left, 1.0 : Full Right]	Position	Y -
 		float elevator; //{ "ELEVATOR POSITION", "Position",SIMCONNECT_DATATYPE_FLOAT32 }, //	Elevator input deflection[-1.0:Full Down, 1.0 : Full Up]	Position	Y -
@@ -45,10 +46,10 @@ class StateInput :public SimObjectData
 		double time; // {"SIM TIME", "Seconds", SIMCONNECT_DATATYPE_FLOAT64}, //	The elapsed simulation time	Seconds
 
 	    // World information
-		float windX; // { "AMBIENT WIND X", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //	Wind component in East / West direction.Feet per second	N -
-		float windY; // { "AMBIENT WIND Y", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Wind component in vertical direction.Feet per second	N -
-		float windZ; // { "AMBIENT WIND Z", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Wind component in North / South direction.Feet per second	N -
-		float ground; // { "GROUND ALTITUDE", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Altitude of surface	Meters	N	-
+		NumberT windX; // { "AMBIENT WIND X", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //	Wind component in East / West direction.Feet per second	N -
+		NumberT windY; // { "AMBIENT WIND Y", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Wind component in vertical direction.Feet per second	N -
+		NumberT windZ; // { "AMBIENT WIND Z", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Wind component in North / South direction.Feet per second	N -
+		NumberT ground; // { "GROUND ALTITUDE", "meters per second", SIMCONNECT_DATATYPE_FLOAT32 }, //		Altitude of surface	Meters	N	-
 
 		int32_t onGround; //{ "SIM ON GROUND","",SIMCONNECT_DATATYPE_INT32 },
 	};
@@ -68,6 +69,9 @@ class StateInput :public SimObjectData
 	
 	bool autoDisengage = true;
 	bool early = false;
+	bool reInitFromP3D = false;
+	bool keepP3DModel = false;
+
 
 	// Target throttle used for each launch.  The launch power may be modified
 	// prior to launch but this set point isn't changed.

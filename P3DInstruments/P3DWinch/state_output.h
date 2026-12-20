@@ -33,6 +33,14 @@ public:
 		NumberT rotation_acceleration_body_y; //{"ROTATION ACCELERATION BODY Y", "radians per second", SIMCONNECT_DATATYPE_FLOAT32};//	Rotation acceleration relative to aircraft axis	Radians per second	Y -
 		NumberT rotation_acceleration_body_z; //{"ROTATION ACCELERATION BODY Z", "radians per second", SIMCONNECT_DATATYPE_FLOAT32};//	Rotation acceleration relative to aircraft axis	Radians per second	Y -
 
+
+		NumberT velocity_world_z; // {"VELOCITY WORLD Z", "feet per second", SIM_OUTPUT_DATATYPE},//	Speed relative to earth, in North / South direction	Feet per second	Y -
+		NumberT velocity_world_x; // { "VELOCITY WORLD X", "feet per second", SIM_OUTPUT_DATATYPE },//	Speed relative to earth, in East / West direction	Feet per second	Y -
+		NumberT velocity_world_y; // { "VELOCITY WORLD Y", "feet per second", SIM_OUTPUT_DATATYPE },//	Speed relative to earth, in vertical direction	Feet per second	Y -
+		NumberT acceleration_world_x; // { "ACCELERATION WORLD X", "feet per second squared", SIM_OUTPUT_DATATYPE },//	Acceleration relative to earth, in east / west direction	Feet per second squared	Y -
+		NumberT acceleration_world_y; // { "ACCELERATION WORLD Y", "feet per second squared", SIM_OUTPUT_DATATYPE },//	Acceleration relative to Earth, in vertical direction	Feet per second squared	Y -
+		NumberT acceleration_world_z; // { "ACCELERATION WORLD Z", "feet per second squared", SIM_OUTPUT_DATATYPE },//	Acceleration relative to earth, in north / south direction	Feet per second squared	Y -
+
 		NumberT latitude; // {"PLANE LATITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32}, //	Latitude of aircraft, North is positive, South negative	Radians	Y -
 		NumberT longitude; // { "PLANE LONGITUDE", "Radians", SIMCONNECT_DATATYPE_FLOAT32 }, //	Longitude of aircraft, East is positive, West negative	Radians	Y -
 		NumberT altitude; // { "PLANE ALTITUDE", "Meters", SIMCONNECT_DATATYPE_FLOAT32 }, //	Altitude of aircraft	Feet	Y
