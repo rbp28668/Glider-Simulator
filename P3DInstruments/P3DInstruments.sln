@@ -29,6 +29,11 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "P3DWinch", "P3DWinch\P3DWin
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FlightModel", "FlightModel\FlightModel.vcxproj", "{F62DA383-B461-4409-BCA4-A85E49341D8F}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ASK21_Winch", "ASK21_Winch\ASK21_Winch.vcxproj", "{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}"
+	ProjectSection(ProjectDependencies) = postProject
+		{F62DA383-B461-4409-BCA4-A85E49341D8F} = {F62DA383-B461-4409-BCA4-A85E49341D8F}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -117,6 +122,16 @@ Global
 		{F62DA383-B461-4409-BCA4-A85E49341D8F}.Release|Win32.Build.0 = Release|Win32
 		{F62DA383-B461-4409-BCA4-A85E49341D8F}.Release|x64.ActiveCfg = Release|x64
 		{F62DA383-B461-4409-BCA4-A85E49341D8F}.Release|x64.Build.0 = Release|x64
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Debug|Any CPU.ActiveCfg = Debug|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Debug|Win32.ActiveCfg = Debug|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Debug|Win32.Build.0 = Debug|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Debug|x64.ActiveCfg = Debug|x64
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Debug|x64.Build.0 = Debug|x64
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Release|Any CPU.ActiveCfg = Release|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Release|Win32.ActiveCfg = Release|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Release|Win32.Build.0 = Release|Win32
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Release|x64.ActiveCfg = Release|x64
+		{C34EED24-0D93-4F32-A0FE-E2AEC25BEF85}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

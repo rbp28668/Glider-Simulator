@@ -128,7 +128,7 @@ public:
     };
 
     // Distance below datum of main-wheel.
-    inline float zOffset() {
+    inline float zOffset() const {
        return  mainWheel->z;
     }
 

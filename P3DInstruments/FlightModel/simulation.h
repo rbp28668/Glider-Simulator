@@ -61,11 +61,15 @@ public:
 
     // Current state vector
     StateVector<NumberT>& get_state() { return state; }
+    const StateVector<NumberT>& get_state() const { return state; }
 
     // reset and upate state.
     void reset();
     StateVector<NumberT> update(NumberT dt, const ControlInputs& controls, const World& world);
 
+    // Access the controls
+    ControlInputs& get_controls() { return controls; }
+    const ControlInputs& get_controls() const { return controls; }
 
     void setup_winch_launch(float winch_distance = 1500.0f,
         float weak_link = 10000.0f);
@@ -75,7 +79,7 @@ public:
 
     // Winch throttle passthrough
     void set_winch_throttle(float t);
-    void clear_winch_throttle_override();
+    //void clear_winch_throttle_override();
     float get_winch_throttle() const;
     float get_winch_cable_angle() const;
     bool  is_winch_engaged() const;
@@ -90,12 +94,21 @@ public:
 
 
     // ground contact
-    bool is_on_ground() {
+    bool is_on_ground() const {
         return ground_contact.is_on_ground();
     }
     // and height of aircraft datum off the main wheel.
-    float zOffset() { return aircraft.zOffset(); }
+    float zOffset() const { return aircraft.zOffset(); }
 
     // Sets a bias to roll in Nm
     void setRollBias(NumberT bias) { rollBias = bias; }
+
+    // speed (in any direction)
+    NumberT getTotalVelocity() const {
+        return state.TotalAirspeed();
+    }
+
+    NumberT getIndicatedAirspeed() const {
+        return state.velocity()[0];  // TODO TAS->IAS conversion
+    }
 };

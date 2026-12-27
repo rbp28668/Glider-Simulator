@@ -1,0 +1,728 @@
+﻿#include "pch.h"
+
+
+#include "WinchableGlider.h"
+
+// Static declaration
+WorldConstants  WinchableGlider::ms_WorldConstants;
+
+/*
+* Internal ISimulation object
+*/
+
+WinchableGlider::MainSimulation::MainSimulation(WinchableGlider* pGlider)
+: m_pGlider(pGlider){
+
+}
+
+WinchableGlider::MainSimulation::~MainSimulation() {
+    m_pGlider = 0;
+}
+
+ULONG WinchableGlider::MainSimulation::AddRef() { return InterlockedIncrement(&m_refCount); }
+
+ULONG WinchableGlider::MainSimulation::Release(){
+    ULONG   RetVal = InterlockedDecrement(&m_refCount);
+    if (RetVal == 0) { delete this; }
+    else if (RetVal & 0x80000000) { __debugbreak(); }
+    return RetVal;
+}
+
+HRESULT WinchableGlider::MainSimulation::QueryInterface(__in REFIID riid, void** ppv) {
+    HRESULT hr = E_NOINTERFACE;
+
+    if (!ppv)
+    {
+        goto Error;
+    }
+
+    *ppv = NULL;
+
+    if (IsEqualIID(riid, IID_IUnknown))
+    {
+        *ppv = static_cast<IUnknown*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimulationV310))
+    {
+        *ppv = static_cast<ISimulationV310*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimulationV01))
+    {
+        *ppv = static_cast<ISimulationV01*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimulation))
+    {
+        *ppv = static_cast<ISimulation*>(this);
+    }
+
+    if (*ppv)
+    {
+        hr = S_OK;
+        AddRef();
+    }
+
+Error:
+
+    return hr;
+}
+
+
+// Saves / loads nothing
+HRESULT WinchableGlider::MainSimulation::SaveLoadState(__in __notnull PSaveLoadCallback pfnCallback, __in const BOOL bSave){
+    if (!pfnCallback)
+    {
+        return E_FAIL;
+    }
+
+    return S_OK;
+}
+
+// Delegate updates to parent object.
+HRESULT WinchableGlider::MainSimulation::Update(double dDeltaT){
+    if (m_pGlider != 0) {
+        return m_pGlider->Update(dDeltaT);
+    }
+    else {
+        return E_FAIL;
+    }
+}
+
+// Multiplayer serialization
+ /** Only called when in an active multiplayer session. This function can be implemented to create network packets that are then broadcast
+ * to other clients for this ISimulation instance. The NetOutPublic interface is defined in NetInOutPublic.h */
+HRESULT WinchableGlider::MainSimulation::Serialize(__in NetOutPublic& netOut) {
+    return E_FAIL;
+}
+
+/** Only called when in an active multiplayer session. This function can be implemented to deserialize network packets that have been sent
+* by other clients for this ISimulation instance. The NetInPublic interface is defined in NetInOutPublic.h. */
+HRESULT WinchableGlider::MainSimulation::Deserialize(__in NetInPublic& netIn) {
+    return E_FAIL;
+}
+
+
+/*
+* WinchableGlider
+*/
+
+WinchableGlider::WinchableGlider(IBaseObjectV400* pBaseObject) :
+    m_pBaseObject(pBaseObject)
+    , m_refCount(0)
+{
+    // TODO
+}
+
+WinchableGlider::~WinchableGlider()
+{
+    // TODO
+}
+
+
+// IUnknown::AddRef
+// Increments object reference count
+ULONG WinchableGlider::AddRef(){ 
+    return InterlockedIncrement(&m_refCount); 
+}
+
+// IUnknown::Release
+// Decrements object reference count and deletes itself if 0
+ULONG WinchableGlider::Release(){
+    ULONG   RetVal = InterlockedDecrement(&m_refCount);
+    if (RetVal == 0) { delete this; }
+    else if (RetVal & 0x80000000) { __debugbreak(); }
+    return RetVal;
+}
+
+// IUnknown::QueryInterface
+// Sees if this object supports the given interface and if so
+// returns a pointer to that interface.
+HRESULT WinchableGlider::QueryInterface(__in REFIID riid, void** ppv){
+    HRESULT hr = E_NOINTERFACE;
+
+    if (!ppv)
+    {
+        goto Error;
+    }
+
+    *ppv = NULL;
+
+    if (IsEqualIID(riid, IID_ISimObject))
+    {
+        *ppv = static_cast<ISimObject*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimObjectV01))
+    {
+        *ppv = static_cast<ISimObjectV01*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimObjectV02))
+    {
+        *ppv = static_cast<ISimObjectV02*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimObjectV03))
+    {
+        *ppv = static_cast<ISimObjectV03*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimObjectV400))
+    {
+        *ppv = static_cast<ISimObjectV400*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IAircraftService))
+    {
+        *ppv = static_cast<IAircraftService*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IAircraftServiceV01))
+    {
+        *ppv = static_cast<IAircraftServiceV01*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IAirplaneServiceV01))
+    {
+        *ppv = static_cast<IAirplaneServiceV01*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IAvatarAttachServiceV01))
+    {
+        *ppv = static_cast<IAvatarAttachServiceV01*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IServiceProvider))
+    {
+        *ppv = static_cast<IServiceProvider*>(this);
+    }
+    else if (IsEqualIID(riid, IID_IUnknown))
+    {
+        *ppv = static_cast<WinchableGlider*>(this);
+    }
+
+
+    if (*ppv)
+    {
+        hr = S_OK;
+        AddRef();
+    }
+
+Error:
+
+    return hr;
+}
+
+// IServiceProvider::QueryService
+// Sees if the object supports a given service and interface.
+HRESULT WinchableGlider::QueryService(__in REFGUID guidService, __in REFIID riid, void** ppv){
+    HRESULT hr = E_NOINTERFACE;
+
+    if (!ppv)
+    {
+        goto Error;
+    }
+
+    *ppv = NULL;
+
+    if (IsEqualIID(guidService, SID_SimObject))
+    {
+        hr = QueryInterface(riid, ppv);
+    }
+    else if (IsEqualIID(guidService, SID_AirplaneService))
+    {
+        hr = QueryInterface(riid, ppv);
+    }
+    else if (IsEqualIID(guidService, SID_AircraftService))
+    {
+        hr = QueryInterface(riid, ppv);
+    }
+    else if (IsEqualIID(guidService, SID_AvatarAttachService))
+    {
+        hr = QueryInterface(riid, ppv);
+    }
+
+Error:
+
+    return hr;
+
+}
+
+// ISimObjectV440::LoadConstantData
+// Where your object class should load data from the disk. The return data is cached for subsequent instances of this same object.
+HRESULT  WinchableGlider::LoadConstantData(__out void** ppConstantData) {
+    return E_FAIL;
+}
+
+// ISimObjectV440::UnloadConstantData
+// Where your object class should unload data from the disk. The return data is cached for subsequent instances of this same object.
+HRESULT  WinchableGlider::UnloadConstantData(__inout void** ppConstantData) {
+    return E_FAIL;
+}
+
+// ISimObjectV440::LoadDynamicData
+// Called on each object instance. This would be an appropriate place to create the object's runtime subsystems.
+HRESULT  WinchableGlider::LoadDynamicData() {
+    return E_FAIL;
+}
+
+// ISimObjectV440::Init
+// An appropriate place to initialize data and establish references between subsystems.
+HRESULT  WinchableGlider::Init() {
+
+    HRESULT hr = E_FAIL;
+    if (m_pSimulation) { // Shouldn't already exist
+        return hr;
+    }
+
+    m_pSimulation = new WinchableGlider::MainSimulation(this);
+    if (m_pSimulation == 0) {
+        return hr;
+    }
+    m_pSimulation->AddRef();
+
+    hr = m_pBaseObject->RegisterSimulation(static_cast<WinchableGlider::MainSimulation*>(m_pSimulation), SIM_RATE /*Hz*/);
+
+    return hr;
+}
+
+// ISimObjectV440::DeInit
+// Can be used to release inter-system references prior to the object being destroyed.
+HRESULT  WinchableGlider::DeInit() {
+    m_pSimulation->Release();
+    m_pSimulation = 0;
+    return S_OK;
+}
+
+// ISimObjectV440::SupportsLabels
+//Does this simobject support label display?
+BOOL WinchableGlider::SupportsLabels() const{ 
+    return m_bSupportsLabel; 
+}
+
+// ISimObjectV440::SetSupportsLabels
+//Should this simobject support label display?
+HRESULT WinchableGlider::SetSupportsLabels(BOOL bOn){ 
+    m_bSupportsLabel = (bOn != FALSE); 
+    return S_OK; 
+}    
+
+// ISimObjectV440::OnModeChange
+//Called when a mode has changed, with the new mode bitfield
+void WinchableGlider::OnModeChange(int bfMode){
+}
+
+// ISimObjectV440::OnPositionInit
+//Called upon change in non-real time object positions   (e.g. UI, slew)
+void WinchableGlider::OnPositionInit() { 
+
+    DXYZ vdPos; // lon, alt, lat
+    DXYZ vdOrient; // pitch, heading, bank
+    DXYZ vdVel; // feet/sec
+    DXYZ vdRotVel; // radians/sec
+
+    m_pBaseObject->GetPosition(vdPos, vdOrient, vdVel, vdRotVel);
+
+    m_startLat = vdPos.dZ;
+    m_startLon = vdPos.dX;
+
+    StateVector<NumberT>& state = m_flightModel.get_state();
+    state.set_orientation(Quaternion<NumberT>::from_euler_angles(-vdOrient.dZ, -vdOrient.dX, vdOrient.dY)); // negate bank & pitch: P3D LH→NED RH 
+    state.set_position(0.0f, 0.0f, -(vdPos.dY * FEET_TO_METRES + m_flightModel.zOffset()));
+    state.set_velocity(vdVel.dZ * FEET_TO_METRES, vdVel.dX * FEET_TO_METRES, -vdVel.dY * FEET_TO_METRES); // polar vector: convert from P3D to NED
+    state.set_angular_velocity(-vdRotVel.dZ, -vdRotVel.dX, vdRotVel.dY); // pseudovector: signs flip vs polar
+}
+
+// ISimObjectV440:::OnSpeedInit
+//(Feet per Second) Called upon change in speed   (e.g. UI)
+void WinchableGlider::OnSpeedInit(float fSpeed){
+
+    StateVector<NumberT>& state = m_flightModel.get_state();
+    auto velocity = state.velocity();
+    velocity[0] = fSpeed * FEET_TO_METRES;
+    state.set_velocity(velocity); 
+
+}
+
+
+// ISimObjectV440::QueryBaseObject
+// Accessor to get the base object (or more specifically a given interface of the base object) from the ISimObject.
+HRESULT WinchableGlider::QueryBaseObject(__in REFIID riid, void** ppv){
+    HRESULT hr = E_NOINTERFACE;
+
+    if (!ppv)
+    {
+        goto Error;
+    }
+
+    *ppv = NULL;
+
+    hr = m_pBaseObject->QueryInterface(riid, (void**)ppv);
+
+Error:
+
+    return hr;
+}
+
+// ISimObjectV440::GetMainSimRate
+// Provide the main rate (Hz).  Typically the world position update rate.
+HRESULT WinchableGlider::GetMainSimRate(__out float& fSimRate) const {
+    fSimRate = SIM_RATE;
+
+    return S_OK;
+}
+
+/** Provide the minimum and maximum main simulation rate (Hz).  Typically the world position update rate. */
+HRESULT WinchableGlider::GetMainMinMaxSimRates(__out float& fMinSimRate, __out float& fMaxSimRate) const {
+    fMinSimRate = SIM_RATE * 0.5; // These are arbitrary
+    fMaxSimRate = SIM_RATE * 2;
+    return S_OK;
+}
+
+/** Sets minimum and maximum main simulation rate (Hz).  Typically the world position update rate.
+* This is typically called if there is a desire to synchronize the rates of two or more objects.  For example an aircraft and an aircraft carrier, or to prevent perceived jitter
+* when viewing an object from a camera attached to another object.
+* Note: It is the responsibility of the ISimObject developer to determine if the rates are appropriate for the implementation, and subsequently call IBaseObject::RegisterSimulation() (again)
+* with the new rates with the relevant ISimulations. */
+HRESULT WinchableGlider::SetMainMinMaxSimRates(__in  float  fMinSimRate, __in  float  fMaxSimRate) {
+    return S_OK;
+}
+
+// IAircraftServiceV01::GetIndicatedAirspeed
+float WinchableGlider::GetIndicatedAirspeed() const  { 
+    return m_flightModel.getIndicatedAirspeed() * METRES_TO_FEET;
+};  
+
+
+// IAvatarAttachServiceV01
+BOOL WinchableGlider::CanAvatarAttach() const  { 
+    return m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0;
+}
+
+BOOL WinchableGlider::CanAvatarDetach() const {
+    return m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0;
+}
+
+
+// Property accessors for register properties
+//Flight Controls
+STDMETHODIMP WinchableGlider::SetElevator(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetElevator((float)(dProperty));
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::SetAilerons(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetAilerons((float)(dProperty));
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::SetRudder(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetRudder((float)(dProperty));
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::SetSpoilers(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetSpoilers((float)(dProperty));
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctElevator();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetPctAilerons(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctAilerons();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetPctRudder(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctRudder();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetPctSpoilers(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctSpoilers();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetAlpha();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetBeta(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetBeta();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetTotalVelocity(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetTotalVelocity();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::IsOnGround(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).IsOnGround();
+    return S_OK;
+}
+
+
+
+
+// Service for requesting general data not associated with any specific object in the application.
+void WinchableGlider::GetGlobalData()
+{
+    CComPtr<IPdkV01> spPdk;
+    CComPtr<IGlobalDataV400> spGlobalData;
+    if (SUCCEEDED(GetPdk(IID_IPdkV01, (void**)&spPdk)))
+    {
+        if (SUCCEEDED(spPdk->QueryService(SID_GlobalData, IID_IGlobalDataV400, (void**)&spGlobalData)))
+        {
+            double dTimeSec, dTimeMinutes, dTimeHours, dTimeDays;
+            int eSeconds, eMinutes, eHours, eDays;
+
+            if (SUCCEEDED(spGlobalData->GetUnitCode(TEXT("seconds"), eSeconds))) { spGlobalData->GetAbsoluteTime(dTimeSec, eSeconds); }
+            if (SUCCEEDED(spGlobalData->GetUnitCode(TEXT("minutes"), eMinutes))) { spGlobalData->GetAbsoluteTime(dTimeMinutes, eMinutes); }
+            if (SUCCEEDED(spGlobalData->GetUnitCode(TEXT("hours"), eHours))) { spGlobalData->GetAbsoluteTime(dTimeHours, eHours); }
+            if (SUCCEEDED(spGlobalData->GetUnitCode(TEXT("days"), eDays))) { spGlobalData->GetAbsoluteTime(dTimeDays, eDays); }
+
+            UINT uLocalYear, uLocalMonth, uLocalDayOfMonth, uLocalDayofYear;
+            double dLocalHours;
+            spGlobalData->GetTime(dLocalHours, eHours, TIMEREF_LOCAL);
+            spGlobalData->GetYear(uLocalYear, TIMEREF_LOCAL);
+            spGlobalData->GetMonthOfTheYear(uLocalMonth, TIMEREF_LOCAL);
+            spGlobalData->GetDayOfTheMonth(uLocalDayOfMonth, TIMEREF_LOCAL);
+            spGlobalData->GetDayOfTheYear(uLocalDayofYear, TIMEREF_LOCAL);
+
+            UINT uZuluYear, uZuluMonth, uZuluDayOfMonth, uZuluDayofYear;
+            double dZuluHours;
+            spGlobalData->GetTime(dZuluHours, eHours, TIMEREF_ZULU);
+            spGlobalData->GetYear(uZuluYear, TIMEREF_ZULU);
+            spGlobalData->GetMonthOfTheYear(uZuluMonth, TIMEREF_ZULU);
+            spGlobalData->GetDayOfTheMonth(uZuluDayOfMonth, TIMEREF_ZULU);
+            spGlobalData->GetDayOfTheYear(uZuluDayofYear, TIMEREF_ZULU);
+
+            double dTimeZoneOfs;
+            spGlobalData->GetTimeZoneOffset(dTimeZoneOfs, eHours);
+
+            TIMEOFDAY eTOD = spGlobalData->GetGeneralTimeOfDay();
+
+            BOOL bPaused = spGlobalData->IsPaused();
+
+            float fSimSpeed = spGlobalData->GetSimRate();
+        }
+    }
+}
+
+HRESULT WinchableGlider::Update(double dDeltaT) {
+    if (IsNormalMode())
+    {
+        static const float MAX_VELOCITY = 5000.0f; // ft/s
+        static const float MAX_ROTATION_VELOCITY = 14.0f;   // Rad/s
+
+        GetGlobalData();
+
+        //Update surface and weather info
+        m_pBaseObject->GetSurfaceInformation(m_SurfaceInfo, NULL);
+        m_pBaseObject->GetWeatherInformation(m_WeatherInfo);
+
+        FXYZ windVector = m_WeatherInfo.m_vWind; // in feet per second
+
+        World world;  // update world from sim
+        world.set_wind_vector(windVector.fZ * FEET_TO_METRES, windVector.fX * FEET_TO_METRES, -windVector.fY * FEET_TO_METRES); // convert from P3D world (East,Up,North) to NED (North,East,Down)
+        world.set_ground_height(-m_SurfaceInfo.m_fElevation * FEET_TO_METRES); // convert altitude (positive up) to NED Z (positive down)
+
+
+        //NumberT dt = data.time - lastSimTime;
+        //lastSimTime = data.time;
+
+        // Tick the simulation loop a fixed period until caught up with sim time.
+        NumberT dt = 0.002; // 2mS
+
+        double targetTime = dDeltaT + m_dTickError;
+
+        StateVector<NumberT> sv;
+        while (targetTime > 0) {
+            m_flightModel.update(dt, m_flightModel.get_controls(), world);
+            targetTime -= dt;
+        }
+
+        m_dTickError = targetTime;  // record the fractional dt over to manage on the next cycle. 
+
+        const NumberT earthPolarRadius = ms_WorldConstants.m_dPolarRadius * FEET_TO_METRES;
+        const NumberT earthEquatorialRadius = ms_WorldConstants.m_dEquatorialRadius * FEET_TO_METRES;
+        const float pi = 3.14159265358979f;
+
+        double metresPerRadianLat = earthPolarRadius;   // polar circumference / 360
+        double metresPerRadianLon = earthEquatorialRadius * std::cos(m_startLat);
+
+        //Update the low-level "per simulation frame" whenever the aircraft updates
+        CComPtr<ISimObjectAIV01> spAI;
+        if (SUCCEEDED(m_pBaseObject->QueryService(SID_SimObjectAI, IID_ISimObjectAIV01, (void**)&spAI)))
+        {
+            spAI->UpdateSimulationFrame(dDeltaT);
+        }
+
+        if (ShouldSetPosition()) { // For practical purposes on single system - always
+
+            ////World-relative state
+            DXYZ vdPos; // lon, alt, lat
+            DXYZ vdOrient; // pitch, heading, bank
+            DXYZ vdVel; // feet/sec
+            DXYZ vdRotVel; // radians/sec
+
+            //DXYZ m_vBodyRotationVelocity;
+            //DXYZ m_vBodyVelocity;
+
+            const double metresToFeet = METRES_TO_FEET;
+
+            auto sv = m_flightModel.get_state();
+
+            auto pos = sv.position(); // Position in meters NED
+            vdPos.dZ = m_startLat + pos[0] / metresPerRadianLat;  // North
+            vdPos.dX = m_startLon + pos[1] / metresPerRadianLon;  // East
+            vdPos.dY = (-pos[2]) * metresToFeet; // +pFlightModel->zOffset(); // Down
+
+            //auto posZ = -data.altitude - pFlightModel->zOffset();
+
+            auto orientation = sv.orientation();
+            auto rpy = orientation.to_euler();  // as roll, pitch and yaw
+
+            vdOrient.dZ = -rpy[0];	// NED right-bank positive → P3D left-bank positive
+            vdOrient.dX = -rpy[1];	// NED nose-up positive → P3D nose-down positive
+            vdOrient.dY = rpy[2];   // Heading same in NED
+
+            auto v = sv.velocity();
+            vdVel.dZ = v[0] * metresToFeet;
+            vdVel.dX = v[1] * metresToFeet;
+            vdVel.dY = -v[2] * metresToFeet;
+
+            //auto linear_acceleration = pFlightModel->get_linear_acceleration();
+            //pData->acceleration_body_z = linear_acceleration[0] * metresToFeet;
+            //pData->acceleration_body_x = linear_acceleration[1] * metresToFeet;
+            //pData->acceleration_body_y = -linear_acceleration[2] * metresToFeet;
+
+
+            // Angular velocity/acceleration are pseudovectors: signs flip vs polar vectors
+            // because P3D↔NED transform has det=-1 (LH↔RH reflection)
+            auto av = sv.angular_velocity();
+            vdRotVel.dZ = -av[0];
+            vdRotVel.dX = -av[1];
+            vdRotVel.dY = av[2];
+
+            //auto angular_acceleration = pFlightModel->get_angular_acceleration();
+            //pData->rotation_acceleration_body_z = -angular_acceleration[0];
+            //pData->rotation_acceleration_body_x = -angular_acceleration[1];
+            //pData->rotation_acceleration_body_y = angular_acceleration[2];
+
+            // Set world values - need to rotate
+            // We've got orientation, velocity v, and linear_acceleration.
+            //auto world_velocity = orientation.rotate_vector(v);
+            //pData->velocity_world_z = world_velocity[0] * metresToFeet;
+            //pData->velocity_world_x = world_velocity[1] * metresToFeet;
+            //pData->velocity_world_y = -world_velocity[2] * metresToFeet;
+
+            //auto world_acceleration = orientation.rotate_vector(linear_acceleration);
+            //pData->acceleration_world_z = world_acceleration[0] * metresToFeet;
+            //pData->acceleration_world_x = world_acceleration[1] * metresToFeet;
+            //pData->acceleration_world_y = -world_acceleration[2] * metresToFeet;
+
+            bool bOnGround = m_flightModel.is_on_ground();
+
+            //Update Prepar3D object
+            m_pBaseObject->SetPosition(vdPos, vdOrient, vdVel, vdRotVel, bOnGround, dDeltaT);
+        }
+    }
+    return S_OK;
+}
+
+/*
+* Entry points to be called from DLL.
+*/
+
+
+REFGUID GetClassId() {
+   return __uuidof(WinchableGlider); 
+}
+
+// Factory function to create new winchable gliders
+HRESULT New(__in __notnull IBaseObjectV400* pBaseObject, __out __notnull ISimObject** ppThisSim) {
+    HRESULT hr = E_FAIL;
+
+    if (!ppThisSim)
+    {
+        goto Error;
+    }
+
+    *ppThisSim = new WinchableGlider(pBaseObject);
+    if (*ppThisSim)
+    {
+        hr = S_OK;
+    }
+
+
+Error:
+    return hr;
+}
+
+HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) {
+
+    HRESULT hr = E_FAIL;
+
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Elevator"), TEXT("percent over 100"), WinchableGlider::SetElevator, EVENTTYPE_AXIS);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Ailerons"), TEXT("percent over 100"), WinchableGlider::SetAilerons, EVENTTYPE_AXIS);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Rudder"), TEXT("percent over 100"), WinchableGlider::SetRudder, EVENTTYPE_AXIS);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Spoiler"), TEXT("percent over 100"), WinchableGlider::SetSpoilers, EVENTTYPE_AXIS);
+
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctElevator"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctAilerons"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctRudder"), TEXT("percent over 100"), WinchableGlider::GetPctRudder);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctSpoiler"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
+
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Alpha"), TEXT("Radians"), WinchableGlider::GetAlpha);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Beta"), TEXT("Radians"), WinchableGlider::GetBeta);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("TotalVelocity"), TEXT("Feet Per Second"), WinchableGlider::GetTotalVelocity);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsOnGround"), TEXT("Bool"), WinchableGlider::IsOnGround);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsOverPlatform"), TEXT("Bool"), WinchableGlider::IsOverPlatform);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SurfaceElevation"), TEXT("Feet"), WinchableGlider::GetSurfaceElevation);
+
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("ToggleGear"), TEXT("bool"), WinchableGlider::ToggleGear, EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("GearLeverSet"), TEXT("percent over 100"), WinchableGlider::GearLeverSet, EVENTTYPE_AXIS);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("GearLeverSetPct"), TEXT("percent over 100"), WinchableGlider::GearLeverSet, EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IncGearLever"), TEXT("percent over 100"), WinchableGlider::IncGearLever, P3D::EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("DecGearLever"), TEXT("percent over 100"), WinchableGlider::DecGearLever, P3D::EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SetGearUp"), TEXT("bool"), WinchableGlider::SetGearUp, P3D::EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SetGearDown"), TEXT("bool"), WinchableGlider::SetGearDown, P3D::EVENTTYPE_NORMAL);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("GearLever"), TEXT("percent over 100"), WinchableGlider::GetGearLever);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctGearExtended"), TEXT("percent over 100"), WinchableGlider::GetPctGearExtended);
+
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctGearExtended"), TEXT("percent over 100"), WinchableGlider::GetPctGearExtended);
+
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsPaused"), TEXT("bool"), WinchableGlider::IsPaused);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsDisabled"), TEXT("bool"), WinchableGlider::IsDisabled);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsSlewMode"), TEXT("bool"), WinchableGlider::IsSlewMode);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("IsCrashMode"), TEXT("bool"), WinchableGlider::IsCrashMode);
+
+    ////String properties                             
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CfgDir"), WinchableGlider::GetCfgDir);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CfgFilePath"), WinchableGlider::GetCfgFilePath);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CfgSectionName"), WinchableGlider::GetCfgSectionName);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MFD_Message"), WinchableGlider::SetMFD_Message);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MFD_Message"), WinchableGlider::GetMFD_Message);
+
+    ////Sample secondary string properties            
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Channel"), TEXT("number"), WinchableGlider::GetChannelValue);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Channel"), TEXT("number"), WinchableGlider::SetChannelValue);
+
+    ////Sample indexed property                       
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MFD_ButtonId"), TEXT("number"), WinchableGlider::GetMFD_ButtonId);
+    //pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MFD_ButtonId"), TEXT("number"), WinchableGlider::SetMFD_ButtonId, P3D::EVENTTYPE_NORMAL);
+
+
+    hr = pSimObjectMgr->GetWorldConstants(WinchableGlider::getWorldConstants());
+
+    return S_OK;
+
+}

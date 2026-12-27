@@ -1,0 +1,188 @@
+#pragma once
+#include <atlcomcli.h>
+#include <math.h>
+#include <float.h>
+#include <InitGuid.h>
+#include <vector>
+
+#include <Pdk.h>
+#include <ISimObject.h>
+#include <ISimObjectAI.h>
+#include <ISimObjectAttachments.h>
+#include <IDataLoader.h>
+#include <IGlobalData.h>
+
+
+#include <algorithm>
+
+#include "../FlightModel/simulation.h"
+
+#define SIM_RATE 60 // Nominal simulation rate (Hz)
+
+using namespace std;
+using namespace P3D;
+
+extern HRESULT GetPdk(__in REFIID riid, __out __notnull void** ppPdk);
+
+
+// GUID for ASK21 {22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}
+class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider : public ISimObjectV440, IAirplaneServiceV01, IAvatarAttachServiceV01
+{
+    const float METRES_TO_FEET = 3.280839895f;
+    const float FEET_TO_METRES = 1.0f / METRES_TO_FEET;
+
+    // Private class to provide the main simulation callback from P3D.  Delegates behavious to WinchableGlider
+    class MainSimulation : public ISimulationV310
+    {
+        volatile long m_refCount = 0;  // COM reference count
+        WinchableGlider* m_pGlider = 0;
+
+    public:
+
+        MainSimulation(WinchableGlider* pGlider);
+        ~MainSimulation();
+
+        // Basic COM IUnknown methods
+        STDMETHOD_(ULONG, AddRef)()   override;
+        STDMETHOD_(ULONG, Release)()  override;
+        STDMETHOD(QueryInterface)(__in REFIID riid, void** ppv)  override;
+
+        // ISimulationV310
+        STDMETHOD(SaveLoadState)(__in __notnull PSaveLoadCallback pfnCallback, __in const BOOL bSave) override;
+        STDMETHOD(Update)(double dDeltaT)   override;
+        STDMETHOD(Serialize)(__in NetOutPublic& netOut) override;
+        STDMETHOD(Deserialize)(__in NetInPublic& netIn) override;
+
+    };
+
+
+
+    IBaseObjectV400* m_pBaseObject;
+    SurfaceInfoV400 m_SurfaceInfo;
+    WeatherInfoV400 m_WeatherInfo;
+    static WorldConstants  ms_WorldConstants;
+
+    Simulation m_flightModel; // the actual flight model.
+    MainSimulation* m_pSimulation; // ISimulation main callback.
+
+    double m_dTickError = 0; // Tracks error between actual time ticked and current dDeltaT between calls to update()
+
+    double m_startLat = 0;
+    double m_startLon = 0;
+
+
+
+    bool m_bSupportsLabel = false;
+
+public:
+
+    WinchableGlider(IBaseObjectV400* pBaseObject);
+    ~WinchableGlider();
+
+    // Property Accessors
+
+    void   SetElevator(float fElevator) { m_flightModel.get_controls().elevator = (float)max(min(fElevator, 1.0f), -1.0f); }
+    void   SetAilerons(float fAilerons) { m_flightModel.get_controls().aileron = (float)max(min(fAilerons, 1.0f), -1.0f); }
+    void   SetRudder(float fRudder)     { m_flightModel.get_controls().rudder = (float)max(min(fRudder, 1.0f), -1.0f); }
+    void   SetSpoilers(float fSpoilers) { m_flightModel.get_controls().spoiler = (float)max(min(fSpoilers, 1.0f), -1.0f); }
+
+    float  GetPctElevator()     const { return m_flightModel.get_controls().elevator; }
+    float  GetPctAilerons()     const { return m_flightModel.get_controls().aileron; }
+    float  GetPctRudder()       const { return m_flightModel.get_controls().rudder; }
+    float  GetPctSpoilers()     const { return m_flightModel.get_controls().spoiler; }
+
+    float  GetAlpha()           const { return m_flightModel.get_state().AngleOfAttack(); }
+    float  GetBeta()            const { return m_flightModel.get_state().SideslipAngle(); }
+    float  GetTotalVelocity()   const { return m_flightModel.getTotalVelocity(); }
+    bool   IsOnGround()         const { return m_flightModel.is_on_ground(); }
+
+    static WorldConstants& getWorldConstants() { return ms_WorldConstants; }
+
+
+    volatile LONG   m_refCount;
+
+    // IUnknown
+
+    STDMETHOD_(ULONG, AddRef)()   override;
+    STDMETHOD_(ULONG, Release)()  override;
+    STDMETHOD(QueryInterface)(__in REFIID riid, void** ppv)  override;
+
+    // IServiceProvider Implementation
+    STDMETHOD(QueryService)(__in REFGUID guidService, __in REFIID riid, void** ppv) override;
+
+    // ISimObjectV440 Implementation
+    STDMETHOD(LoadConstantData)(__out void** ppConstantData)          override;
+    STDMETHOD(UnloadConstantData)(__inout void** ppConstantData)      override;
+    STDMETHOD(LoadDynamicData)()                                     override;
+    STDMETHOD(Init)()                                                override;
+    STDMETHOD(DeInit)()                                              override;
+
+    STDMETHOD_(BOOL, SupportsLabels)()                      const   override;
+    STDMETHOD(SetSupportsLabels)(BOOL bOn)                         override;
+     
+    STDMETHOD_(void, OnModeChange)(int bfMode)                     override;
+    STDMETHOD_(void, OnPositionInit)()                             override;
+    STDMETHOD_(void, OnSpeedInit)(float fSpeed)                    override;
+
+    STDMETHOD(QueryBaseObject)(__in REFIID riid, void** ppv) override;
+
+    STDMETHOD(GetMainSimRate)(__out float& fSimRate)         const override;
+    STDMETHOD(GetMainMinMaxSimRates)(__out float& fMinSimRate, __out float& fMaxSimRate) const override;
+    STDMETHOD(SetMainMinMaxSimRates)(__in  float  fMinSimRate, __in  float  fMaxSimRate)       override;
+
+ 
+    // IAircraftServiceV01
+    STDMETHOD_(float, GetIndicatedAirspeed)()                const override;  //Feet per second
+
+    // IAvatarAttachServiceV01
+    STDMETHOD_(BOOL, CanAvatarAttach()) const override;
+    STDMETHOD_(BOOL, CanAvatarDetach()) const override;
+
+    // Property accessors
+    static STDMETHODIMP SetElevator(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP SetAilerons(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP SetRudder(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP SetSpoilers(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+
+    static STDMETHODIMP GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetPctAilerons(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetPctRudder(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetPctSpoilers(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+
+    static STDMETHODIMP GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetBeta(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetTotalVelocity(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP IsOnGround(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+
+
+
+
+    // Method for the main simulation to call into to do the actual update.
+    HRESULT Update(double dDeltaT);
+
+    // Normal mode - when none of the flags are set
+    BOOL IsNormalMode() const
+    {
+        return (0 == (m_pBaseObject->GetMode() & (SIMOBJECT_MODE_PAUSE | SIMOBJECT_MODE_DISABLED | SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_CRASH | SIMOBJECT_MODE_FREEZE_POSITION
+            | SIMOBJECT_MODE_FREEZE_ATTITUDE | SIMOBJECT_MODE_FREEZE_ALTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)));
+    }
+
+    void GetGlobalData();
+
+    BOOL ShouldSetPosition() const
+    {
+        // Allow P3D to control position for remote objects.
+        if (m_pBaseObject->GetNetworkMode() == NET_MODE_TYPE_REMOTE ||
+            m_pBaseObject->GetNetworkMode() == NET_MODE_TYPE_SLAVE)
+        {
+            return FALSE;
+        }
+
+        return TRUE;
+    }
+
+};
+
+
+
+
