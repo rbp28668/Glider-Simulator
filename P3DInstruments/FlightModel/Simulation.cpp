@@ -65,6 +65,20 @@ StateVector<NumberT> Simulation::update(NumberT dt, const ControlInputs& control
 	return state;
 }
 
+// Advance the model by exactly the elapsed time using equal steps of at most MAX_TIME_STEP.
+void Simulation::advance(NumberT elapsed, const ControlInputs& controls, const World& world) {
+	if (!(elapsed > 0)) { // also rejects NaN
+		return;
+	}
+
+	// Tolerance stops rounding error adding a step when elapsed is a whole number of steps.
+	const int steps = std::max(1, static_cast<int>(std::ceil(elapsed / MAX_TIME_STEP - 1e-6)));
+	const NumberT dt = elapsed / steps;
+	for (int i = 0; i < steps; ++i) {
+		update(dt, controls, world);
+	}
+}
+
 //     4th order Runge-Kutta integration step
 // Args:
 //     state: Current state vector

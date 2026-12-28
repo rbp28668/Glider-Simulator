@@ -23,6 +23,8 @@ class Simulation {
     NumberT MAX_ANGULAR_RATE = 20.0;     // rad/s - about 1150 deg/s
     NumberT MAX_POSITION = 1000000.0;    // m - 1000 km
 
+    static constexpr NumberT MAX_TIME_STEP = 0.002; // s - longest integration step used by advance()
+
 
     NumberT time_step = 0.01f;  // seconds
     NumberT total_time = 0.0f;  // seconds
@@ -66,6 +68,11 @@ public:
     // reset and upate state.
     void reset();
     StateVector<NumberT> update(NumberT dt, const ControlInputs& controls, const World& world);
+
+    // Advance by exactly the elapsed time (s), split into equal steps no longer than MAX_TIME_STEP.
+    // Landing exactly on the simulator's time matters: over- or under-running it by a varying
+    // part of a step shows up as visual jitter.
+    void advance(NumberT elapsed, const ControlInputs& controls, const World& world);
 
     // Access the controls
     ControlInputs& get_controls() { return controls; }

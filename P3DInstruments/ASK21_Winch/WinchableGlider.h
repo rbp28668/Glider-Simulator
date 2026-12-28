@@ -63,12 +63,17 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     static WorldConstants  ms_WorldConstants;
 
     Simulation m_flightModel; // the actual flight model.
-    MainSimulation* m_pSimulation; // ISimulation main callback.
-
-    double m_dTickError = 0; // Tracks error between actual time ticked and current dDeltaT between calls to update()
+    MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
     double m_startLat = 0;
     double m_startLon = 0;
+
+    // Set while P3D is moving the glider itself (e.g. slew), so that the flight model
+    // picks up the new position before it next runs.
+    bool m_bResyncNeeded = false;
+
+    void SyncStateFromBase();
+    static bool IsExternallyPositioned(int bfMode);
 
 
 

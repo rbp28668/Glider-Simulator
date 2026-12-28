@@ -107,7 +107,7 @@ HRESULT WinchableGlider::MainSimulation::Deserialize(__in NetInPublic& netIn) {
 
 WinchableGlider::WinchableGlider(IBaseObjectV400* pBaseObject) :
     m_pBaseObject(pBaseObject)
-    , m_refCount(0)
+    , m_refCount(1) // New() hands this first reference to P3D
 {
     // TODO
 }
@@ -165,6 +165,10 @@ HRESULT WinchableGlider::QueryInterface(__in REFIID riid, void** ppv){
     else if (IsEqualIID(riid, IID_ISimObjectV400))
     {
         *ppv = static_cast<ISimObjectV400*>(this);
+    }
+    else if (IsEqualIID(riid, IID_ISimObjectV440))
+    {
+        *ppv = static_cast<ISimObjectV440*>(this);
     }
     else if (IsEqualIID(riid, IID_IAircraftService))
     {
@@ -241,19 +245,19 @@ Error:
 // ISimObjectV440::LoadConstantData
 // Where your object class should load data from the disk. The return data is cached for subsequent instances of this same object.
 HRESULT  WinchableGlider::LoadConstantData(__out void** ppConstantData) {
-    return E_FAIL;
+    return S_OK; // Nothing to load: any failure here stops P3D creating the aircraft
 }
 
 // ISimObjectV440::UnloadConstantData
 // Where your object class should unload data from the disk. The return data is cached for subsequent instances of this same object.
 HRESULT  WinchableGlider::UnloadConstantData(__inout void** ppConstantData) {
-    return E_FAIL;
+    return S_OK;
 }
 
 // ISimObjectV440::LoadDynamicData
 // Called on each object instance. This would be an appropriate place to create the object's runtime subsystems.
 HRESULT  WinchableGlider::LoadDynamicData() {
-    return E_FAIL;
+    return S_OK; // No runtime subsystems to create
 }
 
 // ISimObjectV440::Init
@@ -279,8 +283,10 @@ HRESULT  WinchableGlider::Init() {
 // ISimObjectV440::DeInit
 // Can be used to release inter-system references prior to the object being destroyed.
 HRESULT  WinchableGlider::DeInit() {
-    m_pSimulation->Release();
-    m_pSimulation = 0;
+    if (m_pSimulation) { // May not exist if Init failed
+        m_pSimulation->Release();
+        m_pSimulation = 0;
+    }
     return S_OK;
 }
 
@@ -300,26 +306,57 @@ HRESULT WinchableGlider::SetSupportsLabels(BOOL bOn){
 // ISimObjectV440::OnModeChange
 //Called when a mode has changed, with the new mode bitfield
 void WinchableGlider::OnModeChange(int bfMode){
+    if (IsExternallyPositioned(bfMode)) {
+        m_bResyncNeeded = true;
+    }
 }
 
 // ISimObjectV440::OnPositionInit
 //Called upon change in non-real time object positions   (e.g. UI, slew)
 void WinchableGlider::OnPositionInit() { 
+    SyncStateFromBase();
+}
+
+// True if the mode flags mean that P3D, not the flight model, is in control of the position.
+// Pause is deliberately excluded: the glider doesn't move so the flight model's state is still good.
+bool WinchableGlider::IsExternallyPositioned(int bfMode) {
+    return (bfMode & (SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_FREEZE_POSITION | SIMOBJECT_MODE_FREEZE_ATTITUDE
+        | SIMOBJECT_MODE_FREEZE_ALTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)) != 0;
+}
+
+// Set the flight model's state from P3D's position, attitude and velocity.
+void WinchableGlider::SyncStateFromBase() {
 
     DXYZ vdPos; // lon, alt, lat
     DXYZ vdOrient; // pitch, heading, bank
-    DXYZ vdVel; // feet/sec
+    DXYZ vdVel; // feet/sec, world axes
     DXYZ vdRotVel; // radians/sec
 
-    m_pBaseObject->GetPosition(vdPos, vdOrient, vdVel, vdRotVel);
+    if (FAILED(m_pBaseObject->GetPosition(vdPos, vdOrient, vdVel, vdRotVel))) {
+        return;
+    }
 
     m_startLat = vdPos.dZ;
     m_startLon = vdPos.dX;
+    m_bResyncNeeded = false;
+
+    // Use P3D's altitude as is, but don't let the main wheel start below ground.
+    NumberT posZ = -vdPos.dY * FEET_TO_METRES;
+    if (SUCCEEDED(m_pBaseObject->GetSurfaceInformation(m_SurfaceInfo, NULL))) {
+        NumberT restingZ = -m_SurfaceInfo.m_fElevation * FEET_TO_METRES - m_flightModel.zOffset();
+        if (posZ > restingZ) { // NED so greater is lower
+            posZ = restingZ;
+        }
+    }
 
     StateVector<NumberT>& state = m_flightModel.get_state();
-    state.set_orientation(Quaternion<NumberT>::from_euler_angles(-vdOrient.dZ, -vdOrient.dX, vdOrient.dY)); // negate bank & pitch: P3D LH→NED RH 
-    state.set_position(0.0f, 0.0f, -(vdPos.dY * FEET_TO_METRES + m_flightModel.zOffset()));
-    state.set_velocity(vdVel.dZ * FEET_TO_METRES, vdVel.dX * FEET_TO_METRES, -vdVel.dY * FEET_TO_METRES); // polar vector: convert from P3D to NED
+    auto orientation = Quaternion<NumberT>::from_euler_angles(-vdOrient.dZ, -vdOrient.dX, vdOrient.dY); // negate bank & pitch: P3D LH→NED RH 
+    state.set_orientation(orientation);
+    state.set_position(0.0f, 0.0f, posZ);
+
+    // P3D world (East,Up,North) to NED, then into body axes for the flight model.
+    V3d<NumberT> velocityNED(vdVel.dZ * FEET_TO_METRES, vdVel.dX * FEET_TO_METRES, -vdVel.dY * FEET_TO_METRES);
+    state.set_velocity(orientation.rotate_vector_inverse(velocityNED));
     state.set_angular_velocity(-vdRotVel.dZ, -vdRotVel.dX, vdRotVel.dY); // pseudovector: signs flip vs polar
 }
 
@@ -517,10 +554,21 @@ void WinchableGlider::GetGlobalData()
 }
 
 HRESULT WinchableGlider::Update(double dDeltaT) {
+    if (IsExternallyPositioned(m_pBaseObject->GetMode()))
+    {
+        m_bResyncNeeded = true;
+    }
+
     if (IsNormalMode())
     {
         static const float MAX_VELOCITY = 5000.0f; // ft/s
         static const float MAX_ROTATION_VELOCITY = 14.0f;   // Rad/s
+
+        // Slew etc. has just ended: carry on from where P3D left the glider.
+        if (m_bResyncNeeded)
+        {
+            SyncStateFromBase();
+        }
 
         GetGlobalData();
 
@@ -538,18 +586,8 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         //NumberT dt = data.time - lastSimTime;
         //lastSimTime = data.time;
 
-        // Tick the simulation loop a fixed period until caught up with sim time.
-        NumberT dt = 0.002; // 2mS
-
-        double targetTime = dDeltaT + m_dTickError;
-
-        StateVector<NumberT> sv;
-        while (targetTime > 0) {
-            m_flightModel.update(dt, m_flightModel.get_controls(), world);
-            targetTime -= dt;
-        }
-
-        m_dTickError = targetTime;  // record the fractional dt over to manage on the next cycle. 
+        // Advance the flight model by exactly the time P3D has asked for.
+        m_flightModel.advance(dDeltaT, m_flightModel.get_controls(), world);
 
         const NumberT earthPolarRadius = ms_WorldConstants.m_dPolarRadius * FEET_TO_METRES;
         const NumberT earthEquatorialRadius = ms_WorldConstants.m_dEquatorialRadius * FEET_TO_METRES;
@@ -594,7 +632,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
             vdOrient.dX = -rpy[1];	// NED nose-up positive → P3D nose-down positive
             vdOrient.dY = rpy[2];   // Heading same in NED
 
-            auto v = sv.velocity();
+            auto v = orientation.rotate_vector(sv.velocity()); // body to world (NED)
             vdVel.dZ = v[0] * metresToFeet;
             vdVel.dX = v[1] * metresToFeet;
             vdVel.dY = -v[2] * metresToFeet;

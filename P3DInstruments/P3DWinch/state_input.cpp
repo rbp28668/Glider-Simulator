@@ -124,12 +124,10 @@ void StateInput::tickModel(const Data& data)
 	//NumberT dt = data.time - lastSimTime;
 	//lastSimTime = data.time;
 
-	// Tick the simulation loop a fixed period until caught up with sim time.
-	NumberT dt = 0.002; // 2mS
-	StateVector<NumberT> sv;
-	while (lastSimTime < data.time) {
-		pFlightModel->update(dt, controls, world);
-		lastSimTime += dt;
+	// Advance the flight model to exactly the current sim time.
+	if (data.time > lastSimTime) {
+		pFlightModel->advance(data.time - lastSimTime, controls, world);
+		lastSimTime = data.time;
 	}
 
 	if (!early) {
