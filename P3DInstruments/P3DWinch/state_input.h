@@ -4,7 +4,8 @@
 #include "..\P3DCommon\Folder.h"
 #include "sim_types.h"
 #include "P3DEvent.h"
-#include "LaunchController.h"
+#include "SimConnectAnnouncer.h"
+#include "../FlightModel/LaunchController.h"
 
 class Prepar3D;
 class Simulation;
@@ -58,6 +59,7 @@ class StateInput :public SimObjectData
 	Simulation* pFlightModel;
 	StateOutput* pOutput;
 	P3DEvent events;
+	SimConnectAnnouncer announcer; // must be before launcher, which uses it
 	LaunchController launcher;
 
 	NumberT lastSimTime = 0.0f;
@@ -115,7 +117,7 @@ public:
 	}
 
 	void setRootFolder(const Directory& folder) {
-		launcher.setResourceFolder(folder.sub("resources"));
+		announcer.setResourceFolder(folder.sub("resources"));
 	}
 
 };

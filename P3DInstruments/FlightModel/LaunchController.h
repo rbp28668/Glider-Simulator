@@ -1,9 +1,7 @@
 #pragma once
 
-#include "../P3DCommon/Folder.h"
-#include "SimplePlayer.h"
 #include "sim_types.h"
-class Prepar3D;
+class LaunchAnnouncer;
 class Simulation;
 
 /// <summary>
@@ -11,14 +9,26 @@ class Simulation;
 /// </summary>
 class LaunchController
 {
+public:
+	// The DLL exposes these numbers as a P3D property, so don't renumber them.
+	enum class Stage {
+		IDLE = 0,
+		SETTLE = 1,     // Settling after launch initiated
+		CABLE_ON = 2,
+		WINGS_LEVEL = 3,
+		UP_SLACK = 4,
+		GROUND_RUN = 5,
+		LAUNCHING = 6
+	};
+
+private:
 
 	Simulation* pSimulation;
-	Prepar3D* pSim;
+	LaunchAnnouncer* pAnnouncer; // may be null
 	bool inProgress = false;
 	float startTime = 0.0f;
 	float stageStartTime = 0.0f;
 	NumberT startingBank = 0.0f;
-	unsigned long textEventId; // SIMCONNECT_CLIENT_EVENT_ID
 	
 	// target position whilst winching.  Doesn't mean that the throttle position is set to 
 	// this at any given point in time but it's where it will be during the majority of the launch.
@@ -29,16 +39,6 @@ class LaunchController
 	NumberT powerFadeDuration = 0.0;
 	NumberT powerFadeStartThrottle = 0.0;
 
-	enum class Stage {
-		IDLE,
-		SETTLE,     // Settling after launch initiated
-		CABLE_ON,
-		WINGS_LEVEL,
-		UP_SLACK,
-		GROUND_RUN,
-		LAUNCHING
-	};
-
 	Stage stage = Stage::IDLE;
 
 	const float SETTLE_TIME = 4.0f;    // time to settle after control passes to this.
@@ -48,22 +48,21 @@ class LaunchController
 	const float THROTTLE_RAMP_TIME = 5.0f;  // Time to go to full throttle
 	const float WING_RELEASE_SPEED = 2.7f;  // a fast jog, time to let go...
 
-	Directory resourceFolder;
-	SimplePlayer player;  // of sound effects
-
 	void levelWings(float dt);
 	void holdWingsLevel();
 
-	void showText(const char* lpszText);
+	void showText(const char* text);
+	void playSound(const char* name);
 
 
 
 public:
-	LaunchController(Prepar3D* pSim,  Simulation* pSimulation);
-	void setResourceFolder(const Directory& folder);
+	// pAnnouncer can be null if there is no way of telling the pilot what is happening.
+	LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation);
 	bool launch(float time);
 	void tick(float time);
-	bool isLaunching() { return inProgress; }
+	bool isLaunching() const { return inProgress; }
+	Stage getStage() const { return stage; }
 	void release();
 	void startPowerFade(NumberT startTime, NumberT seconds = 10.0);
 	void dropWing(NumberT startTime, bool rollRight);

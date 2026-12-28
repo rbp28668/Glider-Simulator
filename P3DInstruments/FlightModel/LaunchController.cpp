@@ -1,10 +1,7 @@
 #include "LaunchController.h"
-#include "../P3DCommon/Prepar3D.h"
+#include "LaunchAnnouncer.h"
 #include "simulation.h"
-
-void LaunchController::setResourceFolder(const Directory& folder) {
-	resourceFolder = folder;
-}
+#include <iostream>
 
 
 void LaunchController::levelWings(float stageTime) {
@@ -32,16 +29,20 @@ void LaunchController::holdWingsLevel()
 	state.set_orientation(orientation);
 }
 
-void LaunchController::showText(const char* lpszText)
+void LaunchController::showText(const char* text)
 {
-	::SimConnect_Text(pSim->getHandle(), SIMCONNECT_TEXT_TYPE_PRINT_RED, 5, textEventId, DWORD(1 + strlen(lpszText)) , const_cast<void*>(reinterpret_cast<const void*>(lpszText)));
+	if (pAnnouncer) pAnnouncer->showText(text);
 }
 
-LaunchController::LaunchController(Prepar3D* pSim, Simulation* pSimulation)
-	: pSim(pSim)
+void LaunchController::playSound(const char* name)
+{
+	if (pAnnouncer) pAnnouncer->playSound(name);
+}
+
+LaunchController::LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation)
+	: pAnnouncer(pAnnouncer)
 	, pSimulation(pSimulation)
 {
-	textEventId = pSim->nextRequestId();
 }
 
 bool LaunchController::launch(float time)
@@ -82,8 +83,7 @@ void LaunchController::tick(float time)
 		else {
 			stage = Stage::CABLE_ON;
 			stageStartTime = time;
-			File file = resourceFolder.file("cable_on_and_secure_black_link.m4a");
-			player.Play(file);
+			playSound("cable_on_and_secure_black_link");
 		}
 		break;
 
@@ -106,8 +106,7 @@ void LaunchController::tick(float time)
 			stageStartTime = time;
 			std::cout << "Take up slack" << std::endl;
 			showText("Take up slack...");
-			File file = resourceFolder.file("take_up_slack.m4a");
-			player.Play(file);
+			playSound("take_up_slack");
 
 
 			pSimulation->engage_winch();
@@ -133,8 +132,7 @@ void LaunchController::tick(float time)
 				stage = Stage::GROUND_RUN;
 				stageStartTime = time;
 				showText("All out...");
-				File file = resourceFolder.file("all_out.m4a");
-				player.Play(file);
+				playSound("all_out");
 			}
 		}
 		break;

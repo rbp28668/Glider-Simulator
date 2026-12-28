@@ -254,6 +254,7 @@ void Winch::update(float dt) {
     // Neutral when throttle is zero - no load on drivetrain
     if (throttle < 0.001f) {
         current_gear = 0;
+        tension = 0.0f;
         // Decay engine toward idle (friction, auxiliaries)
         constexpr float NEUTRAL_DECAY_RATE = 500.0f;  // RPM/s
         if (engine_rpm > IDLE_RPM) {

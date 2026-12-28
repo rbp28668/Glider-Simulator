@@ -48,6 +48,11 @@
             <Down>VIEW_MODE</Down>
         </Entry>
         <Entry>
+            <Index>2</Index>
+            <Down>CableReleasePull</Down>
+            <Up>CableReleaseClose</Up>
+        </Entry>
+        <Entry>
             <Index>8</Index>
             <Down>VIEW_MODE</Down>
         </Entry>
@@ -89,8 +94,8 @@
         </Axis>
         <Entry>
             <Index>0</Index>
-            <Down>WheelBrakeOn</Down>
-            <Up>WheelBrakeOff</Up>
+            <Down>CableReleasePull</Down>
+            <Up>CableReleaseClose</Up>
         </Entry>
         <POV>
             <Index>0</Index>

@@ -52,7 +52,8 @@ SimObjectData::DataItem StateInput::dataItems[] = {
 StateInput::StateInput(Prepar3D* p3d, Simulation* pFlightModel) : SimObjectData(p3d)
 , pFlightModel(pFlightModel)
 , events(p3d) 
-, launcher(p3d, pFlightModel)
+, announcer(p3d)
+, launcher(&announcer, pFlightModel)
 {
 	createDefinition();
 

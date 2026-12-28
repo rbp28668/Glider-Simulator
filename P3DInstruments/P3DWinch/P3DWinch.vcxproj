@@ -146,7 +146,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Joystick.cpp" />
-    <ClCompile Include="LaunchController.cpp" />
+    <ClCompile Include="SimConnectAnnouncer.cpp" />
     <ClCompile Include="P3DEvent.cpp" />
     <ClCompile Include="P3DWinch.cpp" />
     <ClCompile Include="SimplePlayer.cpp" />
@@ -158,7 +158,7 @@
     <ClInclude Include="com_ptr.h" />
     <ClInclude Include="Timer.h" />
     <ClInclude Include="Joystick.h" />
-    <ClInclude Include="LaunchController.h" />
+    <ClInclude Include="SimConnectAnnouncer.h" />
     <ClInclude Include="P3DEvent.h" />
     <ClInclude Include="SimplePlayer.h" />
     <ClInclude Include="state_input.h" />

@@ -16,6 +16,8 @@
 #include <algorithm>
 
 #include "../FlightModel/simulation.h"
+#include "../FlightModel/LaunchController.h"
+#include "PdkAnnouncer.h"
 
 #define SIM_RATE 60 // Nominal simulation rate (Hz)
 
@@ -65,6 +67,10 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     Simulation m_flightModel; // the actual flight model.
     ControlInputs m_controls; // pilot's inputs, set by P3D events and passed to the flight model on each update.
     bool m_wheelBrakeButton = false; // true while the wheel brake button is held.
+    PdkAnnouncer m_announcer;     // must be before m_launcher, which uses it.
+    LaunchController m_launcher{ &m_announcer, &m_flightModel }; // runs the winch launch sequence.
+    double m_launchTime = 0;      // simulated seconds since the launch started.
+    bool m_launchArmed = false;   // cable release was pulled ready for a launch: letting go starts it.
     MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
     double m_startLat = 0;
@@ -75,6 +81,8 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     bool m_bResyncNeeded = false;
 
     void SyncStateFromBase();
+    void CancelLaunch();
+    bool IsReadyToLaunch() const;
     static bool IsExternallyPositioned(int bfMode);
 
 
@@ -94,12 +102,18 @@ public:
     void   SetSpoilers(float fSpoilers) { m_controls.spoiler = (float)max(min(fSpoilers, 1.0f), 0.0f); UpdateWheelBrake(); }
     void   SetWheelBrakeButton(bool bPressed) { m_wheelBrakeButton = bPressed; UpdateWheelBrake(); }
     void   UpdateWheelBrake();
+    void   SetCableRelease(bool bPulled);
 
     float  GetPctElevator()     const { return m_controls.elevator; }
     float  GetPctAilerons()     const { return m_controls.aileron; }
     float  GetPctRudder()       const { return m_controls.rudder; }
     float  GetPctSpoilers()     const { return m_controls.spoiler; }
     float  GetPctWheelBrake()   const { return m_controls.brake; }
+
+    int    GetLaunchStage()     const { return static_cast<int>(m_launcher.getStage()); }
+    double GetCableTension()    const { return m_flightModel.get_winch_tension(); } // N
+    // Winch throttle, 0 to 1. The winch keeps its last setting after release, so only report it while the cable is on.
+    double GetWinchPower()      const { return m_flightModel.is_winch_engaged() ? m_flightModel.get_winch_throttle() : 0.0; }
 
     float  GetAlpha()           const { return m_flightModel.get_state().AngleOfAttack(); }
     float  GetBeta()            const { return m_flightModel.get_state().SideslipAngle(); }
@@ -155,12 +169,17 @@ public:
     static STDMETHODIMP SetSpoilers(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP WheelBrakeOn(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP WheelBrakeOff(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP CableReleasePull(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP CableReleaseClose(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
 
     static STDMETHODIMP GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctAilerons(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctRudder(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctSpoilers(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctWheelBrake(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetLaunchStage(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetCableTension(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetWinchPower(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
 
     // Control surface deflections for animating the visual model.
     static STDMETHODIMP GetElevatorDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);

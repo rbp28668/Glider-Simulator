@@ -308,6 +308,7 @@ HRESULT WinchableGlider::SetSupportsLabels(BOOL bOn){
 void WinchableGlider::OnModeChange(int bfMode){
     if (IsExternallyPositioned(bfMode)) {
         m_bResyncNeeded = true;
+        CancelLaunch();
     }
 }
 
@@ -326,6 +327,9 @@ bool WinchableGlider::IsExternallyPositioned(int bfMode) {
 
 // Set the flight model's state from P3D's position, attitude and velocity.
 void WinchableGlider::SyncStateFromBase() {
+
+    // The winch's position is relative to the old starting point, so can't be used after this.
+    CancelLaunch();
 
     DXYZ vdPos; // lon, alt, lat
     DXYZ vdOrient; // pitch, heading, bank
@@ -483,6 +487,70 @@ STDMETHODIMP WinchableGlider::WheelBrakeOff(__in ISimObject& Sim, __in double dP
     return S_OK;
 }
 
+// Drop the cable and stop any launch, e.g. because P3D is moving the glider.
+void WinchableGlider::CancelLaunch()
+{
+    m_launchArmed = false;
+    if (m_launcher.isLaunching())
+    {
+        m_launcher.release();
+    }
+}
+
+bool WinchableGlider::IsReadyToLaunch() const
+{
+    return m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0; // m/s
+}
+
+// The one cable release does two jobs, as on P3DWinch: pulling it during a launch drops the cable,
+// and pulling it then letting go when parked puts the cable on and starts a launch.
+// The glider must be parked when it's pulled, so letting go after abandoning a launch
+// doesn't start another.
+void WinchableGlider::SetCableRelease(bool bPulled)
+{
+    const bool wasPulled = m_controls.release > 0.5f;
+    if (bPulled == wasPulled) // e.g. key repeat
+    {
+        return;
+    }
+    m_controls.release = bPulled ? 1.0f : 0.0f;
+
+    if (bPulled)
+    {
+        if (m_launcher.isLaunching())
+        {
+            CancelLaunch();
+        }
+        else
+        {
+            m_launchArmed = IsReadyToLaunch();
+        }
+    }
+    else
+    {
+        if (m_launchArmed && IsReadyToLaunch())
+        {
+            m_launchTime = 0;
+            m_launcher.launch(0);
+        }
+        m_launchArmed = false;
+    }
+}
+
+// Cable release pulled. P3D sends press and release as separate events.
+STDMETHODIMP WinchableGlider::CableReleasePull(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetCableRelease(true);
+    return S_OK;
+}
+
+// Cable release let go.
+STDMETHODIMP WinchableGlider::CableReleaseClose(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetCableRelease(false);
+    return S_OK;
+}
+
 STDMETHODIMP WinchableGlider::GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = static_cast<const WinchableGlider&>(Sim).GetPctElevator();
@@ -510,6 +578,26 @@ STDMETHODIMP WinchableGlider::GetPctSpoilers(__in const ISimObject& Sim, __out d
 STDMETHODIMP WinchableGlider::GetPctWheelBrake(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = static_cast<const WinchableGlider&>(Sim).GetPctWheelBrake();
+    return S_OK;
+}
+
+// Number from LaunchController::Stage: 0 when not launching.
+STDMETHODIMP WinchableGlider::GetLaunchStage(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLaunchStage();
+    return S_OK;
+}
+
+// Newtons.
+STDMETHODIMP WinchableGlider::GetCableTension(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetCableTension();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetWinchPower(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetWinchPower();
     return S_OK;
 }
 
@@ -615,6 +703,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
     if (IsExternallyPositioned(m_pBaseObject->GetMode()))
     {
         m_bResyncNeeded = true;
+        CancelLaunch();
     }
 
     if (IsNormalMode())
@@ -643,6 +732,13 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
 
         //NumberT dt = data.time - lastSimTime;
         //lastSimTime = data.time;
+
+        // Timed by simulated time so that the launch pauses with the sim.
+        if (m_launcher.isLaunching())
+        {
+            m_launchTime += dDeltaT;
+            m_launcher.tick((float)m_launchTime);
+        }
 
         // Advance the flight model by exactly the time P3D has asked for.
         m_flightModel.advance(dDeltaT, m_controls, world);
@@ -773,12 +869,19 @@ HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Spoiler"), TEXT("percent over 100"), WinchableGlider::SetSpoilers, EVENTTYPE_AXIS);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WheelBrakeOn"), TEXT("bool"), WinchableGlider::WheelBrakeOn, EVENTTYPE_NORMAL);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WheelBrakeOff"), TEXT("bool"), WinchableGlider::WheelBrakeOff, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CableReleasePull"), TEXT("bool"), WinchableGlider::CableReleasePull, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CableReleaseClose"), TEXT("bool"), WinchableGlider::CableReleaseClose, EVENTTYPE_NORMAL);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctElevator"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctAilerons"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctRudder"), TEXT("percent over 100"), WinchableGlider::GetPctRudder);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctSpoiler"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctWheelBrake"), TEXT("percent over 100"), WinchableGlider::GetPctWheelBrake);
+
+    // Winch launch. P3D has no force unit, so the tension's name gives its units.
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("LaunchStage"), TEXT("number"), WinchableGlider::GetLaunchStage);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CableTensionNewtons"), TEXT("number"), WinchableGlider::GetCableTension);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WinchPower"), TEXT("percent over 100"), WinchableGlider::GetWinchPower);
 
     // Standard simvar names that the visual model's animations read.
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("ELEVATOR DEFLECTION PCT"), TEXT("percent over 100"), WinchableGlider::GetElevatorDeflection);

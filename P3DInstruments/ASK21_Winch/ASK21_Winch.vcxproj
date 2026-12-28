@@ -159,6 +159,7 @@
   <ItemGroup>
     <ClInclude Include="framework.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="PdkAnnouncer.h" />
     <ClInclude Include="WinchableGlider.h" />
   </ItemGroup>
   <ItemGroup>
@@ -169,10 +170,22 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="PdkAnnouncer.cpp" />
     <ClCompile Include="WinchableGlider.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="ASK21_Winch.def" />
+  </ItemGroup>
+  <ItemGroup>
+    <CopyFileToFolders Include="resources\all_out.wav">
+      <DestinationFolders>$(OutDir)resources</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="resources\cable_on_and_secure_black_link.wav">
+      <DestinationFolders>$(OutDir)resources</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="resources\take_up_slack.wav">
+      <DestinationFolders>$(OutDir)resources</DestinationFolders>
+    </CopyFileToFolders>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FlightModel\FlightModel.vcxproj">

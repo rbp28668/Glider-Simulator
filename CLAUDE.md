@@ -47,7 +47,7 @@ $env:PYTHONPATH = "."; py -3 -m unittest discover -s tests -t .
 - The flight model uses SI units and quaternions. Earth frame is North-East-Down, so altitude = -Z. Body frame is X forward, Y right, Z down. See `python_model/docs/SIMULATION_DOCUMENTATION.md`.
 - P3D often works in feet: convert at the boundary, not inside `FlightModel`.
 - `FlightModel` is shared by `P3DWinch` and `ASK21_Winch`, so build both after changing it. Consider whether `python_model` needs the same change.
-- `LaunchController`, `SimplePlayer`, `state_input` and `state_output` exist in both `P3DWinch/` and `FlightModel/`. Only the `P3DWinch/` copies are compiled.
+- `SimplePlayer`, `state_input` and `state_output` exist in both `P3DWinch/` and `FlightModel/`. Only the `P3DWinch/` copies are compiled.
 - Do not edit vendored code: `lua-5.4.4`, `jsoncpp`, `rapidxml-1.13`, `packages`.
 
 ## Delegating to cheaper models

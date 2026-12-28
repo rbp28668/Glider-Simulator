@@ -33,6 +33,7 @@ BOOL APIENTRY DllMain(HMODULE hModule,
 	LPVOID lpReserved
 )
 {
+	OutputDebugString(L"DLLMain");
 	switch (ul_reason_for_call)
 	{
 	case DLL_PROCESS_ATTACH:
@@ -46,6 +47,8 @@ BOOL APIENTRY DllMain(HMODULE hModule,
 
 void __stdcall DLLStart(IPdk* pPdk)
 {
+	OutputDebugString(L"DLLStart");
+
 	CComPtr<ISimObjectManagerV400> spSimObjectMgr;  //Smart pointer reference to SimObject Manager
 
 	HRESULT hr = E_FAIL;

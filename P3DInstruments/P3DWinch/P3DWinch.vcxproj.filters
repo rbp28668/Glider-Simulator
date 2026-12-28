@@ -36,7 +36,7 @@
     <ClCompile Include="SimplePlayer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="LaunchController.cpp">
+    <ClCompile Include="SimConnectAnnouncer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -59,7 +59,7 @@
     <ClInclude Include="SimplePlayer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="LaunchController.h">
+    <ClInclude Include="SimConnectAnnouncer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Timer.h">
