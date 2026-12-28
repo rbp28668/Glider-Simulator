@@ -453,7 +453,8 @@ STDMETHODIMP WinchableGlider::SetRudder(__in ISimObject& Sim, __in double dPrope
 
 STDMETHODIMP WinchableGlider::SetSpoilers(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
 {
-    static_cast<WinchableGlider&>(Sim).SetSpoilers((float)(dProperty));
+    // The lever axis arrives as -1 (forward, closed) to +1 (back, fully open).
+    static_cast<WinchableGlider&>(Sim).SetSpoilers((float)((dProperty + 1.0) * 0.5));
     return S_OK;
 }
 
@@ -587,7 +588,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         //lastSimTime = data.time;
 
         // Advance the flight model by exactly the time P3D has asked for.
-        m_flightModel.advance(dDeltaT, m_flightModel.get_controls(), world);
+        m_flightModel.advance(dDeltaT, m_controls, world);
 
         const NumberT earthPolarRadius = ms_WorldConstants.m_dPolarRadius * FEET_TO_METRES;
         const NumberT earthEquatorialRadius = ms_WorldConstants.m_dEquatorialRadius * FEET_TO_METRES;

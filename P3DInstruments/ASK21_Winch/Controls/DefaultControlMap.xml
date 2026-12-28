@@ -1,0 +1,91 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+
+<SimBase.Document
+        Type="Controls"
+        version="1,0"
+        id="Standard">
+    <Descr>Controls mapping for the PDK winch ASK21 (ASK21_Winch.dll)</Descr>
+    <Filename>DefaultControlMap.xml</Filename>
+    <!-- AxEvent names must match the properties registered in WinchableGlider.cpp.
+         The part of each Name after the dot must match ControlMapName in aircraft.cfg. -->
+    <SimControls.Map>
+        <Name>T.A320 Copilot.ASK21Winch</Name>
+        <Axis>
+            <AxName>XAxis</AxName>
+            <Index>0</Index>
+            <AxEvent>Ailerons</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>YAxis</AxName>
+            <Index>1</Index>
+            <AxEvent>Elevator</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>RzAxis</AxName>
+            <Index>5</Index>
+            <AxEvent>Rudder</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>Slider</AxName>
+            <Index>6</Index>
+            <AxEvent>Spoiler</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Entry>
+            <Index>1</Index>
+            <Down>VIEW_MODE</Down>
+        </Entry>
+        <Entry>
+            <Index>8</Index>
+            <Down>VIEW_MODE</Down>
+        </Entry>
+        <POV>
+            <Index>0</Index>
+            <Down>PAN_VIEW</Down>
+            <DownRpt>1</DownRpt>
+        </POV>
+    </SimControls.Map>
+    <SimControls.Map>
+        <Name>Generic</Name>
+        <Axis>
+            <AxName>XAxis</AxName>
+            <Index>0</Index>
+            <AxEvent>Ailerons</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>YAxis</AxName>
+            <Index>1</Index>
+            <AxEvent>Elevator</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>RzAxis</AxName>
+            <Index>5</Index>
+            <AxEvent>Rudder</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <Axis>
+            <AxName>Slider</AxName>
+            <Index>6</Index>
+            <AxEvent>Spoiler</AxEvent>
+            <AxScale>127</AxScale>
+            <AxNull>1</AxNull>
+        </Axis>
+        <POV>
+            <Index>0</Index>
+            <Down>PAN_VIEW</Down>
+            <DownRpt>1</DownRpt>
+        </POV>
+    </SimControls.Map>
+</SimBase.Document>
