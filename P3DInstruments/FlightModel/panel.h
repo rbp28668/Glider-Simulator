@@ -95,6 +95,9 @@ public:
 
     // Get lift, drag, moment coefficients at given angle of attack.
     Aerofoil::Coefficients coefficients_at(NumberT aoa) const;
+
+    // Correction to section drag at this angle of attack.
+    NumberT profile_drag_factor(NumberT aoa, NumberT attached_factor) const;
 };
 
 // Panel with aileron control surface.

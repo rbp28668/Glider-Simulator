@@ -29,8 +29,9 @@ class ASK21:
 
         self.cg = -0.30  # m from datum (negative is aft of datum), was 30 originally
 
-        root = Aerofoil('FX-60-126.txt')
-        tip = Aerofoil('FX-02-196.txt')
+        # Thick section at the root, thin at the tip, as in the flight manual.
+        root = Aerofoil('FX-02-196.txt')
+        tip = Aerofoil('FX-60-126.txt')
 
         incidenceDegrees = 0.6 # was 3.192472613
         # Panels:  area, mid-span position from centreline, quarter-chord position (relative to datum), mean chord, incidence angle
@@ -79,11 +80,16 @@ class ASK21:
         self.wing_span = 17.0  # m    aka 'b'
         self.mean_chord = 1.121 # m   aka 'c'
         self.S = 17.95 # m2 (should be the same as 2x sum of panel areas + fuselage plug)
+        self.S_panels = 16.96 # m2, 2x sum of panel areas: the area that the panels' lift coefficients are based on
+
+        # Fitted, with C_d0, to the polar in the ASK21 flight manual (570 and 470 kg).
+        self.span_efficiency = 1.0
+        self.profile_drag_factor = 0.5
 
         # Fuselage coefficients
         # Aerodynamic Coefficients for ASK21 Fuselage
         # These are typical values for a high-performance (?? a K21?) tandem glider
-        self.C_d0 = 0.015       # Baseline parasite drag (positive)
+        self.C_d0 = 0.0045      # Baseline parasite drag (positive), fitted: see profile_drag_factor
         self.C_y_beta = -0.12   # Side force coefficient per radian (low angle)
         self.C_z_alpha = -0.10  # Vertical force coefficient (negligible lift, low angle
         self.C_m_alpha = 0.05   # Pitching instability (destabilizing)
@@ -129,8 +135,10 @@ class ASK21:
 
     def get_params(self) -> AircraftParameters :
         params = AircraftParameters()
-        params.AR = self.wing_span / self.mean_chord
-        params.oswald = 0.95
+        # Induced drag depends on lift and span, so this has to use the same area as the lift coefficients.
+        params.AR = self.wing_span**2 / self.S_panels
+        params.oswald = self.span_efficiency
+        params.profile_drag_factor = self.profile_drag_factor
         params.CG = self.cg
         params.dihedral_angle = self.dihedral_angle
 

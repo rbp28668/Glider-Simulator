@@ -10,8 +10,9 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - The instrument readings are written and pass in the harness. They haven't been tried in P3D.
 - Limit and crash detection is written and passes in the harness. It hasn't been tried in P3D.
-- Everything is committed on `winch-pdk`, but not pushed.
-- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6, the instrument readings and crash detection.
+- Limit and crash detection and everything before it is committed on `winch-pdk` and pushed, up to `896ce0c`.
+- The drag has been tuned to the flight manual's polar and the wing sections corrected. It's committed but not pushed, and hasn't been tried in P3D.
+- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6, the instrument readings, crash detection and the drag tuning.
 
 ### What has been confirmed in P3D
 
@@ -28,6 +29,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Instructor controls (step 6) | Yes | Not confirmed |
 | Instrument readings and yaw string | Yes | Not confirmed |
 | Limits, crash and reset | Yes, with a fake P3D | Not confirmed |
+| Drag tuning and wing sections | Yes | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
 ## What's been done
@@ -103,6 +105,16 @@ Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstr
 - **G** is smoothed over 0.2 s, and isn't judged while touching the ground. Nothing is judged for 1 second after a reset or slew.
 - **Properties:** `OVERSPEED WARNING`, `MAX G FORCE`, `MIN G FORCE`, `LimitsExceeded` (bit flags, see `LimitMonitor::Exceeded`), `CrashCause` and `TouchdownRate` (m/s). The record is cleared by the next launch.
 - **Not covered:** hitting trees and buildings, unless P3D detects that itself.
+
+### Drag and wing sections
+
+The model used to glide at only 19:1. It's now tuned to the polar in the ASK21 flight manual, at 570 and 470 kg, in both the C++ and Python models. The results are in `P3DInstruments/FlightModel/polar` (`polar.html` and `polar.csv`).
+
+- **Wing sections:** the root and tip were swapped. The flight manual gives FX S02-196 for the inner wing and FX 60-126 for the tip.
+- **Aspect ratio:** now span squared over the panels' own area (17.04), because the lift coefficients are based on that area.
+- **Fitted values:** fuselage `C_d0` 0.0045 (was 0.015), `span_efficiency` 1.0 (was 0.95) and `profile_drag_factor` 0.5 (new). The last halves the wing sections' drag, and fades out between 10 and 15 degrees angle of attack so the stalled wing is unchanged. They're a fit, not measurements of each part.
+- **Match:** best glide 32.5:1 (manual about 33:1). Sink is within 0.08 m/s of the manual from 80 to 181 km/h, but about 0.1 m/s too high close to the stall.
+- **Side effects:** the glider speeds up faster in a dive, and an 80% power launch now peaks at 152 km/h, just over the 150 limit.
 
 ## P3D setup that isn't in the repo
 

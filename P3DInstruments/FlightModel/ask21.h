@@ -44,9 +44,15 @@ public:
     float wing_span = 17.0f;   // m
     float mean_chord = 1.121f; // m
     float S = 17.95f;            // m2(should be the same as 2x sum of panel areas + fuselage plug)
+    float S_panels = 16.96f;     // m2, 2x sum of panel areas: the area that the panels' lift coefficients are based on
 
-    Aerofoil_FX_60_126 root;
-    Aerofoil_FX_02_196 tip;
+    // Fitted, with C_d0, to the polar in the ASK21 flight manual (570 and 470 kg).
+    float span_efficiency = 1.0f;
+    float profile_drag_factor = 0.5f;
+
+    // Thick section at the root, thin at the tip, as in the flight manual.
+    Aerofoil_FX_02_196 root;
+    Aerofoil_FX_60_126 tip;
 
     float incidenceDegrees = 0.6f; // was 3.192472613
     // Panels:  area, mid-span position from centreline, quarter-chord position (relative to datum), mean chord, incidence angle
@@ -95,7 +101,7 @@ public:
     // Fuselage coefficients
     // Aerodynamic Coefficients for ASK21 Fuselage
     // These are typical values for a high - performance(? ? a K21 ? ) tandem glider
-    float C_d0 = 0.015f;       // Baseline parasite drag(positive)
+    float C_d0 = 0.0045f;      // Baseline parasite drag(positive), fitted: see profile_drag_factor
     float C_y_beta = -0.12f;   // Side force coefficient per radian(low angle)
     float C_z_alpha = -0.10f;  // Vertical force coefficient(negligible lift, low angle
     float C_m_alpha = 0.05f;   // Pitching instability(destabilizing)
@@ -172,11 +178,16 @@ public:
     }
     virtual float AR() const 
     {
-        return (wing_span / mean_chord);
+        // Induced drag depends on lift and span, so this has to use the same area as the lift coefficients.
+        return (wing_span * wing_span / S_panels);
     }
     virtual float Oswald() const 
     {
-        return 0.95f; // typical for gliders
+        return span_efficiency;
+    }
+    virtual float ProfileDragFactor() const
+    {
+        return profile_drag_factor;
     }
     virtual float DihedralAngle() const 
     {

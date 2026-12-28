@@ -111,7 +111,8 @@ class TestModel(unittest.TestCase):
             Model_force, Model_moments = self.model.calculate_aerodynamics(self.state, self.aircraft, self.controls, self.world, self.state.velocity())
             print(f"Model Yawed left, Vy: {vy}, Model Force: {Model_force}, Model moments: {Model_moments}")
 
-            self.assertLess(Model_force[0], 0.0, "Model force X component should be negative") # drag
+            # Drag acts along the airflow. Force along the nose can be forwards in a slip, as the fin's lift tilts forwards.
+            self.assertLess(Model_force[0] * 25.0 + Model_force[1] * vy, 0.0, "Model should have drag along the airflow")
             self.assertLess(Model_force[1], 0.0, "Model force Y component should be negative") # fin and fuselage produce lift away from airflow
             self.assertLess(Model_force[2], 0.0, "Model force Z component should be negative") # lift -ve is up
 

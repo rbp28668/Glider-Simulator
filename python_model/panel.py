@@ -103,6 +103,8 @@ class Panel:
         # Hook: allow subclasses to modify coefficients (e.g., spoiler lift reduction)
         Cl, Cd, Cm = self.modify_coefficients(Cl, Cd, Cm, controls)
 
+        Cd *= self.attached_drag_factor(aoa, aircraft.profile_drag_factor)
+
         # Lift dependent drag
         Cdi = (Cl * Cl) / (math.pi * aircraft.AR * aircraft.oswald)
         Cd += Cdi
@@ -144,6 +146,13 @@ class Panel:
         )
 
         return (forces_body, moments_body)
+
+    def attached_drag_factor(self, aoa: float, attached_factor: float) -> float:
+        """The correction to section drag is for attached flow, so it fades out as the wing stalls."""
+        ATTACHED = math.radians(10.0)
+        STALLED = math.radians(15.0)
+        stalled = clamp((abs(aoa) - ATTACHED) / (STALLED - ATTACHED), 0.0, 1.0)
+        return attached_factor + (1.0 - attached_factor) * stalled
 
     # --- Hook methods for subclasses to override ---
 

@@ -210,7 +210,7 @@ Coefficients are obtained via cubic spline interpolation of aerofoil polar data:
 (Cl, Cd, Cm) = aerofoil.coefficients_at(alpha)
 ```
 
-Coefficients are blended between root (FX-60-126) and tip (FX-02-196) aerofoils.
+Coefficients are blended between root (FX-02-196) and tip (FX-60-126) aerofoils.
 
 **4. Induced Drag**
 
@@ -218,10 +218,10 @@ Using Oswald efficiency factor:
 
 ```
 Cdi = Cl^2 / (pi * AR * e)
-Cd_total = Cd_profile + Cdi
+Cd_total = Cd_profile * profile_drag_factor + Cdi
 ```
 
-Where AR = 15.16 and e = 0.95 for the ASK-21.
+Where AR = 17.04 (span^2 / panel area) and e = 1.0 for the ASK-21. `profile_drag_factor` is 0.5, fading out to 1 between 10 and 15 degrees angle of attack. It and the fuselage drag coefficient (0.0045) are fitted to the polar in the flight manual.
 
 **5. Forces in Wind Axes**
 
@@ -305,16 +305,16 @@ D_fuselage = 0.025 * q_dyn
 | Wing span | 17.0 | m |
 | Mean chord | 1.121 | m |
 | Wing area | 17.95 | m^2 |
-| Aspect ratio | 15.16 | - |
-| Oswald efficiency | 0.95 | - |
+| Aspect ratio | 17.04 | based on panel area, 16.96 m^2 |
+| Oswald efficiency | 1.0 | - |
 | CG position | -0.30 | m (aft of datum) |
 
 ### Aerofoil Sections
 
 | Location | Aerofoil | Characteristics |
 |----------|----------|-----------------|
-| Wing root | FX-60-126 | High lift, laminar flow |
-| Wing tip | FX-02-196 | Lower lift, good stall characteristics |
+| Wing root | FX-02-196 | Thick (19.6%), good stall characteristics |
+| Wing tip | FX-60-126 | Thin (12.6%), high lift, laminar flow |
 | Tail/Fin | NACA0010 | Symmetric, predictable |
 
 ---

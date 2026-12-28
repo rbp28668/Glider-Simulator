@@ -65,7 +65,7 @@ void Panel::process(const StateVector<NumberT>& state, const V3d<NumberT>& relat
 	modify_coefficients(coeffs, controls);
 
 	auto Cl = coeffs.Cl;
-	auto Cd = coeffs.Cd;
+	auto Cd = coeffs.Cd * profile_drag_factor(aoa, aircraft.ProfileDragFactor());
 	auto Cm = coeffs.Cm;
 	// Lift dependent drag
 	auto Cdi = (Cl * Cl) / (NumberT(PI) * aircraft.AR() * aircraft.Oswald());
@@ -112,6 +112,15 @@ void Panel::process(const StateVector<NumberT>& state, const V3d<NumberT>& relat
 }
 
 // --- Hook methods for subclasses to override ---
+
+// The correction to section drag is for attached flow, so it fades out as the wing stalls.
+NumberT Panel::profile_drag_factor(NumberT aoa, NumberT attached_factor) const
+{
+	const NumberT ATTACHED = radians(10.0);
+	const NumberT STALLED = radians(15.0);
+	const NumberT stalled = clamp((std::abs(aoa) - ATTACHED) / (STALLED - ATTACHED), 0.0, 1.0);
+	return attached_factor + (1.0 - attached_factor) * stalled;
+}
 
 // Hook: modify angle of attack based on control inputs. Override in subclasses.
 NumberT Panel::modify_aoa(NumberT aoa, ControlInputs& controls, NumberT sign)
