@@ -127,6 +127,14 @@ public:
         rightTip
     };
 
+    // Parts that shouldn't touch the ground. They're only for detecting a crash: they don't push
+    // back like the contact points. Positions are estimates.
+    std::vector<V3d<NumberT>> crash_points = {
+        V3d<NumberT>(2.6, 0.0, 0.3),    // nose
+        V3d<NumberT>(0.8, 0.0, -0.6),   // top of canopy
+        V3d<NumberT>(-5.2, 0.0, -0.85)  // top of fin
+    };
+
     // Distance below datum of main-wheel.
     inline float zOffset() const {
        return  mainWheel->z;

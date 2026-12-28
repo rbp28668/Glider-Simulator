@@ -17,6 +17,7 @@
 
 #include "../FlightModel/simulation.h"
 #include "../FlightModel/LaunchController.h"
+#include "../FlightModel/LimitMonitor.h"
 #include "PdkAnnouncer.h"
 
 #define SIM_RATE 60 // Nominal simulation rate (Hz)
@@ -60,7 +61,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
 
 
     IBaseObjectV400* m_pBaseObject;
-    SurfaceInfoV400 m_SurfaceInfo;
+    SurfaceInfoV400 m_SurfaceInfo{};
     WeatherInfoV400 m_WeatherInfo{};
     static WorldConstants  ms_WorldConstants;
 
@@ -71,6 +72,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     LaunchController m_launcher{ &m_announcer, &m_flightModel }; // runs the winch launch sequence.
     double m_launchTime = 0;      // simulated seconds since the launch started.
     V3d<NumberT> m_feltForce{ 0, 0, -9.81 }; // smoothed specific force (m/s^2, body axes) for the ball, G and vario.
+    LimitMonitor m_limits;        // overspeed, G and crash detection.
     bool m_launchArmed = false;   // cable release was pulled ready for a launch: letting go starts it.
     MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
@@ -85,6 +87,9 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     void CancelLaunch();
     void ResetWinchPower();
     void UpdateFeltForce(double dDeltaT);
+    void CheckLimits(double dDeltaT);
+    double GetClosingSpeed() const;
+    static bool IsCrashDetectionOn();
     bool IsReadyToLaunch() const;
     static bool IsExternallyPositioned(int bfMode);
 
@@ -136,6 +141,9 @@ public:
     double GetGForce()          const;
     double GetVarioRate()       const; // ft/s, total energy
     double GetYawString()       const; // rad, positive when the string's free end is to the right
+
+    // Limits. The record starts again with each launch.
+    const LimitMonitor& GetLimits() const { return m_limits; }
 
     float  GetTotalVelocity()   const { return m_flightModel.getTotalVelocity(); }
     bool   IsOnGround()         const { return m_flightModel.is_on_ground(); }
@@ -226,6 +234,14 @@ public:
     static STDMETHODIMP GetVarioRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetYawString(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetInstrumentOn(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+
+    // Overspeed, G and crash detection.
+    static STDMETHODIMP GetOverspeed(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetMaxGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetMinGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetLimitsExceeded(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetCrashCause(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetTouchdownRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
 
     static STDMETHODIMP GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetBeta(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);

@@ -114,6 +114,14 @@ public:
     bool is_on_ground() const {
         return ground_contact.is_on_ground();
     }
+    // Which parts are touching the ground
+    struct GroundTouch {
+        bool wheel = false;
+        bool wingtip = false;
+        bool fuselage = false; // nose, canopy or fin
+    };
+    GroundTouch get_ground_touch() const;
+
     // and height of aircraft datum off the main wheel.
     float zOffset() const { return aircraft.zOffset(); }
 

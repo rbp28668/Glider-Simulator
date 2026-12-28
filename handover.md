@@ -9,8 +9,9 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 - Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - The instrument readings are written and pass in the harness. They haven't been tried in P3D.
+- Limit and crash detection is written and passes in the harness. It hasn't been tried in P3D.
 - Everything is committed on `winch-pdk`, but not pushed.
-- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6 and the instrument readings.
+- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6, the instrument readings and crash detection.
 
 ### What has been confirmed in P3D
 
@@ -26,6 +27,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Launch sounds and properties | Yes | Not confirmed |
 | Instructor controls (step 6) | Yes | Not confirmed |
 | Instrument readings and yaw string | Yes | Not confirmed |
+| Limits, crash and reset | Yes, with a fake P3D | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
 ## What's been done
@@ -85,6 +87,23 @@ The DLL now provides these under P3D's standard names, for the cockpit gauges an
 
 Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstringangle`, but no panel in `CondorInstrumentsJFX` shows it.
 
+### Limits and crash detection
+
+`LimitMonitor` in `FlightModel` has two levels: going past a limit is recorded, and going far enough past it is a crash. The DLL then calls P3D's `SetCrashMode()`, but only if P3D's crash detection setting is on. `P3DWinch` doesn't use it yet.
+
+| | Recorded | Crash (`CrashCause`) |
+|---|---|---|
+| Speed | Over 280 km/h (less above 2,000 m), or 150 on the winch | Over VNE / 0.9, 311 km/h (1) |
+| G in flight | Over +6.5/-4.0 up to 180 km/h, sliding to +5.3/-3.0 at 280; +3.5/0 with airbrakes out | 1.5 times those; -1.5 with airbrakes out (2) |
+| Touchdown sink rate | Over 1.77 m/s | Over 3 m/s (3) |
+| Wingtip on the ground | Moving faster than 2 m/s | Airspeed over 80 km/h (4) |
+| Nose, canopy or fin on the ground, or on its side or back | - | Always (5) |
+
+- **Sources:** the limits are from the ASK21 flight manual and EASA type certificate A.221. The 0.9, 1.5, 1.77 m/s and -1.5 G come from CS-22, which is newer than the ASK21's certification. The 3 m/s, 80 km/h and 2 m/s are judgements, and the nose, canopy and fin positions in `ask21.h` are estimates.
+- **G** is smoothed over 0.2 s, and isn't judged while touching the ground. Nothing is judged for 1 second after a reset or slew.
+- **Properties:** `OVERSPEED WARNING`, `MAX G FORCE`, `MIN G FORCE`, `LimitsExceeded` (bit flags, see `LimitMonitor::Exceeded`), `CrashCause` and `TouchdownRate` (m/s). The record is cleared by the next launch.
+- **Not covered:** hitting trees and buildings, unless P3D detects that itself.
+
 ## P3D setup that isn't in the repo
 
 A new machine needs all of these.
@@ -119,8 +138,11 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 - Does `TOW_PLANE_RELEASE` reach a PDK aircraft? The instructor station sends it for both its winch and yellow knob buttons. The DLL doesn't handle it yet.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 
+- After a crash, does P3D put the glider back and leave crash mode by itself? The harness assumes so.
+
 ## Known gaps
 
+- The model weighs 687 kg, but the ASK21's maximum is 600 kg. That affects its speeds and G.
 - The wheel doesn't turn and the canopies don't open, because the DLL doesn't provide `CENTER WHEEL ROTATION ANGLE`, `CENTER WHEEL RPM` or `EXIT OPEN`.
 - `P3DWinch` can start another launch when the release is let go after a ground-run abort. The DLL guards against this.
 - The Python test `test_rolling_right_positive_yaw` fails (32 of 33 pass). It was failing before this work.
@@ -130,4 +152,4 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 Build commands are in `CLAUDE.md`. Close P3D before rebuilding the DLL, as it locks the file.
 
-The harness drives the real `WinchableGlider` through a fake P3D object. It is **not in the repo**: it's in a temporary folder that can be cleared at any time, `C:\Users\bruce\AppData\Local\Temp\claude\s\963631155418\scratchpad\slew`. `test.cpp` covers slew, timing, controls and animation, and `launch.cpp` covers launches, sounds and properties. It would need tidying up before being added to the repo.
+The harness drives the real `WinchableGlider` through a fake P3D object. It is **not in the repo**: it's in a temporary folder that can be cleared at any time, `C:\Users\bruce\AppData\Local\Temp\claude\s\963631155418\scratchpad\slew`. `test.cpp` covers slew, timing, controls and animation, `launch.cpp` covers launches, sounds and properties, `inst.cpp` the instrument readings, and `crash.cpp` limits and crashes. It would need tidying up before being added to the repo.

@@ -3,6 +3,8 @@
 
 #include "WinchableGlider.h"
 
+static const double GRAVITY = 9.81; // m/s^2, as in the flight model
+
 // Static declaration
 WorldConstants  WinchableGlider::ms_WorldConstants;
 
@@ -319,9 +321,10 @@ void WinchableGlider::OnPositionInit() {
 }
 
 // True if the mode flags mean that P3D, not the flight model, is in control of the position.
+// That includes a crash, as P3D puts the glider somewhere else afterwards.
 // Pause is deliberately excluded: the glider doesn't move so the flight model's state is still good.
 bool WinchableGlider::IsExternallyPositioned(int bfMode) {
-    return (bfMode & (SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_FREEZE_POSITION | SIMOBJECT_MODE_FREEZE_ATTITUDE
+    return (bfMode & (SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_CRASH | SIMOBJECT_MODE_FREEZE_POSITION | SIMOBJECT_MODE_FREEZE_ATTITUDE
         | SIMOBJECT_MODE_FREEZE_ALTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)) != 0;
 }
 
@@ -343,6 +346,8 @@ void WinchableGlider::SyncStateFromBase() {
     m_startLat = vdPos.dZ;
     m_startLon = vdPos.dX;
     m_bResyncNeeded = false;
+    m_feltForce = V3d<NumberT>(0, 0, -GRAVITY);
+    m_limits.restart();
 
     // Use P3D's altitude as is, but don't let the main wheel start below ground.
     NumberT posZ = -vdPos.dY * FEET_TO_METRES;
@@ -539,6 +544,7 @@ void WinchableGlider::SetCableRelease(bool bPulled)
         {
             m_launchTime = 0;
             m_launcher.launch(0);
+            m_limits.clear_record(); // new flight
         }
         m_launchArmed = false;
     }
@@ -683,8 +689,6 @@ void WinchableGlider::UpdateFeltForce(double dDeltaT)
     }
 }
 
-static const double GRAVITY = 9.81; // m/s^2, as in the flight model
-
 double WinchableGlider::GetTrueAirspeed() const
 {
     const V3d<NumberT> air = m_flightModel.get_air_velocity();
@@ -815,6 +819,110 @@ STDMETHODIMP WinchableGlider::GetYawString(__in const ISimObject& Sim, __out dou
 STDMETHODIMP WinchableGlider::GetInstrumentOn(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = 1.0;
+    return S_OK;
+}
+
+// P3D's "Detect crashes and damage" setting.
+bool WinchableGlider::IsCrashDetectionOn()
+{
+    CComPtr<IPdkV01> spPdk;
+    CComPtr<ISimObjectManagerV400> spManager;
+    return SUCCEEDED(GetPdk(IID_IPdkV01, (void**)&spPdk))
+        && SUCCEEDED(spPdk->QueryService(SID_SimObjectManager, IID_ISimObjectManagerV400, (void**)&spManager))
+        && spManager->IsCrashDetectionOn();
+}
+
+// Speed towards the ground, m/s. On a hillside that's towards the slope, not just downwards.
+double WinchableGlider::GetClosingSpeed() const
+{
+    static const double HILLSIDE = 0.985; // cosine of 10 degrees
+
+    const auto& state = m_flightModel.get_state();
+    const V3d<NumberT> velocity = state.orientation().rotate_vector(state.velocity()); // NED
+    const FXYZ& normal = m_SurfaceInfo.m_vNormal; // East, Up, North
+    if (normal.fY > 0.1 && normal.fY < HILLSIDE)
+    {
+        return -(velocity[0] * normal.fZ + velocity[1] * normal.fX - velocity[2] * normal.fY);
+    }
+    return velocity[2];
+}
+
+// See whether the glider has gone past its limits, and crash it if it would have broken.
+void WinchableGlider::CheckLimits(double dDeltaT)
+{
+    const Simulation::GroundTouch touch = m_flightModel.get_ground_touch();
+    const auto& state = m_flightModel.get_state();
+
+    LimitMonitor::Sample sample;
+    sample.airspeed = m_flightModel.getIndicatedAirspeed();
+    sample.ground_speed = m_flightModel.getTotalVelocity();
+    sample.altitude = state.Altitude();
+    sample.g = GetGForce();
+    sample.airbrakes = m_controls.spoiler;
+    sample.on_winch = m_flightModel.is_winch_engaged();
+    sample.closing_speed = GetClosingSpeed();
+    sample.bank = state.orientation().to_euler()[0];
+    sample.wheel_down = touch.wheel;
+    sample.wingtip_down = touch.wingtip;
+    sample.fuselage_down = touch.fuselage;
+
+    const LimitMonitor::Crash cause = m_limits.update(dDeltaT, sample);
+    if (cause == LimitMonitor::Crash::NONE)
+    {
+        return;
+    }
+
+    const bool detect = IsCrashDetectionOn();
+    wchar_t text[160];
+    swprintf_s(text, L"ASK21_Winch: broken, cause %d at %.0f km/h, %.1f G, touchdown %.1f m/s%s\n",
+        static_cast<int>(cause), sample.airspeed * 3.6, sample.g, m_limits.touchdown_speed(),
+        detect ? L"" : L". Ignored as crash detection is off");
+    OutputDebugStringW(text);
+
+    if (detect)
+    {
+        CancelLaunch();
+        m_pBaseObject->SetCrashMode(dDeltaT); // P3D runs its crash sequence, then resets
+    }
+}
+
+// True only while over the speed limit.
+STDMETHODIMP WinchableGlider::GetOverspeed(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLimits().overspeed() ? 1.0 : 0.0;
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetMaxGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLimits().highest_g();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetMinGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLimits().lowest_g();
+    return S_OK;
+}
+
+// Bit flags from LimitMonitor::Exceeded.
+STDMETHODIMP WinchableGlider::GetLimitsExceeded(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLimits().exceeded();
+    return S_OK;
+}
+
+// Number from LimitMonitor::Crash: 0 for none.
+STDMETHODIMP WinchableGlider::GetCrashCause(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<int>(static_cast<const WinchableGlider&>(Sim).GetLimits().crash());
+    return S_OK;
+}
+
+// Sink rate at the last touchdown, m/s.
+STDMETHODIMP WinchableGlider::GetTouchdownRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetLimits().touchdown_speed();
     return S_OK;
 }
 
@@ -1022,6 +1130,8 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
             //Update Prepar3D object
             m_pBaseObject->SetPosition(vdPos, vdOrient, vdVel, vdRotVel, bOnGround, dDeltaT);
         }
+
+        CheckLimits(dDeltaT);
     }
     return S_OK;
 }
@@ -1112,6 +1222,14 @@ HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("VARIOMETER RATE"), TEXT("Feet per second"), WinchableGlider::GetVarioRate);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("VARIOMETER SWITCH"), TEXT("Bool"), WinchableGlider::GetInstrumentOn);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YAW STRING ANGLE"), TEXT("Radians"), WinchableGlider::GetYawString);
+
+    // Overspeed, G and crash detection
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("OVERSPEED WARNING"), TEXT("Bool"), WinchableGlider::GetOverspeed);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MAX G FORCE"), TEXT("GForce"), WinchableGlider::GetMaxGForce);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("MIN G FORCE"), TEXT("GForce"), WinchableGlider::GetMinGForce);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("LimitsExceeded"), TEXT("number"), WinchableGlider::GetLimitsExceeded);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CrashCause"), TEXT("number"), WinchableGlider::GetCrashCause);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("TouchdownRate"), TEXT("Meters per second"), WinchableGlider::GetTouchdownRate);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Alpha"), TEXT("Radians"), WinchableGlider::GetAlpha);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Beta"), TEXT("Radians"), WinchableGlider::GetBeta);

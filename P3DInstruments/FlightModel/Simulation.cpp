@@ -361,6 +361,28 @@ V3d<NumberT> Simulation::apply_wind_to_state(const StateVector<NumberT>& state, 
 	return V3d<NumberT>(u_air, v_air, w_air);
 }
 
+Simulation::GroundTouch Simulation::get_ground_touch() const {
+	auto orientation = state.orientation();
+	const auto position = state.position();
+	const NumberT ground_z = world.get_ground_height();
+
+	auto below_ground = [&](const V3d<NumberT>& point) { // body axes; NED so greater is lower
+		return position[2] + orientation.rotate_vector(point)[2] >= ground_z;
+	};
+
+	GroundTouch touch;
+	for (const ContactPoint* cp : aircraft.contact_points) {
+		if (below_ground(cp->position_body())) {
+			if (cp->contact_type == ContactPoint::ContactType::WINGTIP) touch.wingtip = true;
+			else touch.wheel = true;
+		}
+	}
+	for (const auto& point : aircraft.crash_points) {
+		if (below_ground(point)) touch.fuselage = true;
+	}
+	return touch;
+}
+
 //     Set up for a winch launch.
 // Args:
 //     winch_distance: Distance to winch from starting position (m)

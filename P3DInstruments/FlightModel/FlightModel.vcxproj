@@ -163,6 +163,7 @@
     <ClInclude Include="ground_contact.h" />
     <ClInclude Include="LaunchAnnouncer.h" />
     <ClInclude Include="LaunchController.h" />
+    <ClInclude Include="LimitMonitor.h" />
     <ClInclude Include="local_math.h" />
     <ClInclude Include="model.h" />
     <ClInclude Include="panel.h" />
@@ -190,6 +191,7 @@
     <ClCompile Include="FlightModel.cpp" />
     <ClCompile Include="ground_contact.cpp" />
     <ClCompile Include="LaunchController.cpp" />
+    <ClCompile Include="LimitMonitor.cpp" />
     <ClCompile Include="model.cpp" />
     <ClCompile Include="panel.cpp" />
     <ClCompile Include="pch.cpp">
