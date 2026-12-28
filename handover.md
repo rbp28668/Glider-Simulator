@@ -6,7 +6,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 
 ## Where we are
 
-- Steps 1-5 of the launch plan are written and pass in a test harness. They have not been tried in P3D.
+- Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
 - Step 6, the instructor controls, has not been started.
 - Everything is committed on `winch-pdk`, but not pushed.
 - `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after the step 5 changes, and the launch sounds are beside it.
@@ -21,7 +21,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Even time steps (visual jitter) | Yes | Not confirmed |
 | Control surface animation | Yes | Not confirmed |
 | Wheel brake, lever and button | Yes | Not confirmed |
-| Winch launch and cable release | Yes | Not confirmed |
+| Winch launch and cable release | Yes | Launch works; releasing and aborting not confirmed |
 | Launch sounds and properties | Yes | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
@@ -56,12 +56,12 @@ A new machine needs all of these.
 2. **`aircraft.cfg`:** in `SimObjects\Airplanes\ASK 21_SimulatorWinch`, `[General]` needs:
    ```
    CategoryId={22e0950b-abd1-4e5c-af6c-e070fd0a8ebd}
-   ControlMapName=ASK21Winch
+   ControlMapName=ASK21Winch2
    ControlMapFile=Controls\DefaultControlMap.xml
    ```
    The version before the control map lines were added is `aircraft.cfg.bak`.
 3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. The copy on this machine is up to date.
-4. **Button assignments:** P3D keeps its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml`, and that copy has no brake or cable release entries. It probably overrides the new defaults, so assign both events for each button in P3D's control settings, with the glider loaded.
+4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch2`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
 
 | Control | Press | Release | T.A320 default | Other joysticks |
 |---|---|---|---|---|

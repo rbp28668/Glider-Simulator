@@ -7,9 +7,11 @@
     <Descr>Controls mapping for the PDK winch ASK21 (ASK21_Winch.dll)</Descr>
     <Filename>DefaultControlMap.xml</Filename>
     <!-- AxEvent, Down and Up names must match the properties registered in WinchableGlider.cpp.
-         The part of each Name after the dot must match ControlMapName in aircraft.cfg. -->
+         The part of each Name after the dot must match ControlMapName in aircraft.cfg.
+         P3D saves its own copy of this map (in Standard.xml) and then ignores changes made here,
+         so after changing the defaults, give the map a new name in both files. -->
     <SimControls.Map>
-        <Name>T.A320 Copilot.ASK21Winch</Name>
+        <Name>T.A320 Copilot.ASK21Winch2</Name>
         <Axis>
             <AxName>XAxis</AxName>
             <Index>0</Index>
