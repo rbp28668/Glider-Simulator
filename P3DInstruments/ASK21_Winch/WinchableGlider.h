@@ -64,6 +64,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
 
     Simulation m_flightModel; // the actual flight model.
     ControlInputs m_controls; // pilot's inputs, set by P3D events and passed to the flight model on each update.
+    bool m_wheelBrakeButton = false; // true while the wheel brake button is held.
     MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
     double m_startLat = 0;
@@ -90,12 +91,15 @@ public:
     void   SetElevator(float fElevator) { m_controls.elevator = (float)max(min(fElevator, 1.0f), -1.0f); }
     void   SetAilerons(float fAilerons) { m_controls.aileron = (float)max(min(fAilerons, 1.0f), -1.0f); }
     void   SetRudder(float fRudder)     { m_controls.rudder = (float)max(min(fRudder, 1.0f), -1.0f); }
-    void   SetSpoilers(float fSpoilers) { m_controls.spoiler = (float)max(min(fSpoilers, 1.0f), 0.0f); }
+    void   SetSpoilers(float fSpoilers) { m_controls.spoiler = (float)max(min(fSpoilers, 1.0f), 0.0f); UpdateWheelBrake(); }
+    void   SetWheelBrakeButton(bool bPressed) { m_wheelBrakeButton = bPressed; UpdateWheelBrake(); }
+    void   UpdateWheelBrake();
 
     float  GetPctElevator()     const { return m_controls.elevator; }
     float  GetPctAilerons()     const { return m_controls.aileron; }
     float  GetPctRudder()       const { return m_controls.rudder; }
     float  GetPctSpoilers()     const { return m_controls.spoiler; }
+    float  GetPctWheelBrake()   const { return m_controls.brake; }
 
     float  GetAlpha()           const { return m_flightModel.get_state().AngleOfAttack(); }
     float  GetBeta()            const { return m_flightModel.get_state().SideslipAngle(); }
@@ -149,11 +153,19 @@ public:
     static STDMETHODIMP SetAilerons(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP SetRudder(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP SetSpoilers(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WheelBrakeOn(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WheelBrakeOff(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
 
     static STDMETHODIMP GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctAilerons(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctRudder(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctSpoilers(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetPctWheelBrake(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+
+    // Control surface deflections for animating the visual model.
+    static STDMETHODIMP GetElevatorDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetAileronDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetRudderDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
 
     static STDMETHODIMP GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetBeta(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);

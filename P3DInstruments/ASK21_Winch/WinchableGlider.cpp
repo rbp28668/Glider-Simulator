@@ -458,6 +458,31 @@ STDMETHODIMP WinchableGlider::SetSpoilers(__in ISimObject& Sim, __in double dPro
     return S_OK;
 }
 
+// The wheel brake comes on over the last part of the airbrake lever's travel, from nothing at
+// this position to fully on with the lever fully back.
+static const float WHEEL_BRAKE_START = 0.9f;
+
+// The lever and the button both work the one brake, so use whichever asks for more.
+void WinchableGlider::UpdateWheelBrake()
+{
+    const float lever = (m_controls.spoiler - WHEEL_BRAKE_START) / (1.0f - WHEEL_BRAKE_START);
+    m_controls.brake = m_wheelBrakeButton ? 1.0f : max(min(lever, 1.0f), 0.0f);
+}
+
+// Button pressed. P3D sends press and release as separate events.
+STDMETHODIMP WinchableGlider::WheelBrakeOn(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetWheelBrakeButton(true);
+    return S_OK;
+}
+
+// Button released.
+STDMETHODIMP WinchableGlider::WheelBrakeOff(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).SetWheelBrakeButton(false);
+    return S_OK;
+}
+
 STDMETHODIMP WinchableGlider::GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = static_cast<const WinchableGlider&>(Sim).GetPctElevator();
@@ -479,6 +504,38 @@ STDMETHODIMP WinchableGlider::GetPctRudder(__in const ISimObject& Sim, __out dou
 STDMETHODIMP WinchableGlider::GetPctSpoilers(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = static_cast<const WinchableGlider&>(Sim).GetPctSpoilers();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetPctWheelBrake(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctWheelBrake();
+    return S_OK;
+}
+
+// The ASK21 model's surface animations are centred at 50% and use their full travel over
+// -50%..+50%, so full control input has to be reported as 0.5 for the surfaces to move in
+// proportion to the stick.
+static const double SURFACE_ANIMATION_SCALE = 0.5;
+
+// Positive is trailing edge up (stick back).
+STDMETHODIMP WinchableGlider::GetElevatorDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctElevator() * SURFACE_ANIMATION_SCALE;
+    return S_OK;
+}
+
+// Used for both ailerons: positive is stick right, i.e. left aileron down and right aileron up.
+STDMETHODIMP WinchableGlider::GetAileronDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctAilerons() * SURFACE_ANIMATION_SCALE;
+    return S_OK;
+}
+
+// Positive is trailing edge right (right rudder).
+STDMETHODIMP WinchableGlider::GetRudderDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetPctRudder() * SURFACE_ANIMATION_SCALE;
     return S_OK;
 }
 
@@ -714,11 +771,26 @@ HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Ailerons"), TEXT("percent over 100"), WinchableGlider::SetAilerons, EVENTTYPE_AXIS);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Rudder"), TEXT("percent over 100"), WinchableGlider::SetRudder, EVENTTYPE_AXIS);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Spoiler"), TEXT("percent over 100"), WinchableGlider::SetSpoilers, EVENTTYPE_AXIS);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WheelBrakeOn"), TEXT("bool"), WinchableGlider::WheelBrakeOn, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WheelBrakeOff"), TEXT("bool"), WinchableGlider::WheelBrakeOff, EVENTTYPE_NORMAL);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctElevator"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctAilerons"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctRudder"), TEXT("percent over 100"), WinchableGlider::GetPctRudder);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctSpoiler"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctWheelBrake"), TEXT("percent over 100"), WinchableGlider::GetPctWheelBrake);
+
+    // Standard simvar names that the visual model's animations read.
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("ELEVATOR DEFLECTION PCT"), TEXT("percent over 100"), WinchableGlider::GetElevatorDeflection);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("AILERON LEFT DEFLECTION PCT"), TEXT("percent over 100"), WinchableGlider::GetAileronDeflection);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("AILERON RIGHT DEFLECTION PCT"), TEXT("percent over 100"), WinchableGlider::GetAileronDeflection);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("RUDDER DEFLECTION PCT"), TEXT("percent over 100"), WinchableGlider::GetRudderDeflection);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SPOILERS LEFT POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SPOILERS RIGHT POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("SPOILERS HANDLE POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctSpoilers);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YOKE Y POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YOKE X POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("RUDDER PEDAL POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctRudder);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Alpha"), TEXT("Radians"), WinchableGlider::GetAlpha);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Beta"), TEXT("Radians"), WinchableGlider::GetBeta);
