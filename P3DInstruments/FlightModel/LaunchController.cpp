@@ -1,6 +1,7 @@
 #include "LaunchController.h"
 #include "LaunchAnnouncer.h"
 #include "simulation.h"
+#include <algorithm>
 #include <iostream>
 
 
@@ -27,6 +28,10 @@ void LaunchController::holdWingsLevel()
 	orientation = Quaternion<NumberT>::from_euler_angles(euler[0], euler[1], euler[2]);
 
 	state.set_orientation(orientation);
+
+	// and stop any roll rate building up, which would throw the wing down when it's let go.
+	auto rates = state.angular_velocity();
+	state.set_angular_velocity(0, rates[1], rates[2]);
 }
 
 void LaunchController::showText(const char* text)
@@ -119,8 +124,7 @@ void LaunchController::tick(float time)
 	case Stage::UP_SLACK:
 
 		if (!pSimulation->is_winch_engaged()) {
-			stage = Stage::IDLE;
-			inProgress = false;
+			endLaunch();
 		}
 		else {
 
@@ -139,14 +143,14 @@ void LaunchController::tick(float time)
 
 	case Stage::GROUND_RUN:
 		if (!pSimulation->is_winch_engaged()) {
-			stage = Stage::IDLE;
-			inProgress = false;
+			endLaunch();
 		}
 		else
 		{
-			// Smoothly open the throttle to targetThrottle.
+			// Smoothly open the throttle to targetThrottle, unless the power is failing.
 			NumberT throttle = targetThrottle * dt / THROTTLE_RAMP_TIME;
 			if (throttle > targetThrottle) throttle = targetThrottle;
+			if (powerFade) throttle = fadedThrottle(time);
 			pSimulation->set_winch_throttle(throttle);
 
 			// and hold the wings.
@@ -156,8 +160,8 @@ void LaunchController::tick(float time)
 				holdWingsLevel();
 			}
 
-			// transfer to launching ?  Only if at full power & off the ground
-			if (throttle == targetThrottle && !pSimulation->is_on_ground()) {
+			// transfer to launching ?  Only if at full power (or failing) & off the ground
+			if ((powerFade || throttle == targetThrottle) && !pSimulation->is_on_ground()) {
 				stage = Stage::LAUNCHING;
 				stageStartTime = time;
 				std::cout << "Airborne" << std::endl;
@@ -169,48 +173,58 @@ void LaunchController::tick(float time)
 
 		if (!pSimulation->is_winch_engaged()) {
 			// TODO - release noise
-			stage = Stage::IDLE;
-			inProgress = false;
-			pSimulation->setRollBias(0);
+			endLaunch();
 			showText("Released!");
 			std::cout << "Released" << std::endl;
 		}
 		else {
 
-			if (powerFade) {
-				NumberT fraction = targetThrottle - (time - powerFadeStartTime) / powerFadeDuration;
-				if (fraction < 0) fraction = 0;
-				NumberT throttle = powerFadeStartThrottle * fraction;
-				pSimulation->set_winch_throttle(throttle);
-			}
-			else {
-				pSimulation->set_winch_throttle(targetThrottle);
-			}
+			NumberT throttle = powerFade ? fadedThrottle(time) : targetThrottle;
 
 			// Reduce throttle when cable angle is steep (near top of winch launch)
 			float cable_angle = pSimulation->get_winch_cable_angle();
 			if (cable_angle > 80.0f * PI / 180.0f) {
-				pSimulation->set_winch_throttle(0.2f);
+				throttle = std::min(throttle, NumberT(0.2));
 			}
+			pSimulation->set_winch_throttle(float(throttle));
 		}
 		break;
 	}
 }
 
+// Common to every way that a launch can end.
+void LaunchController::endLaunch()
+{
+	stage = Stage::IDLE;
+	inProgress = false;
+	powerFade = false;
+	pSimulation->setRollBias(0); // or a wing drop would carry on into free flight
+}
+
 void LaunchController::release()
 {
 	std::cout << "RELEASE" << std::endl;
-	stage = Stage::IDLE;
-	inProgress = false;
+	endLaunch();
 	pSimulation->release_winch();
 	showText("Released!");
 }
 
-void LaunchController::startPowerFade(NumberT startTime, NumberT seconds) {
+bool LaunchController::startPowerFade(NumberT startTime, NumberT seconds) {
+	// There's no power to lose before all out, and repeating it mustn't stretch out the fade.
+	if (powerFade || (stage != Stage::GROUND_RUN && stage != Stage::LAUNCHING)) return false;
+
 	powerFade = true;
 	powerFadeStartTime = startTime;
 	powerFadeDuration = seconds;
 	powerFadeStartThrottle = pSimulation->get_winch_throttle();
+	return true;
+}
+
+// Throttle during a power fade: falls steadily from where it was to nothing.
+NumberT LaunchController::fadedThrottle(NumberT time) const
+{
+	NumberT fraction = 1.0 - (time - powerFadeStartTime) / powerFadeDuration;
+	return powerFadeStartThrottle * std::max(NumberT(0), std::min(NumberT(1), fraction));
 }
 
 void LaunchController::dropWing(NumberT startTime, bool rollRight) {

@@ -82,6 +82,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
 
     void SyncStateFromBase();
     void CancelLaunch();
+    void ResetWinchPower();
     bool IsReadyToLaunch() const;
     static bool IsExternallyPositioned(int bfMode);
 
@@ -103,6 +104,11 @@ public:
     void   SetWheelBrakeButton(bool bPressed) { m_wheelBrakeButton = bPressed; UpdateWheelBrake(); }
     void   UpdateWheelBrake();
     void   SetCableRelease(bool bPulled);
+
+    // Instructor controls
+    void   AdjustWinchPower(double dChange) { m_launcher.adjustPower(dChange); }
+    void   FadeWinchPower() { m_launcher.startPowerFade(m_launchTime); }
+    void   DropWing(bool bRight) { if (m_launcher.isLaunching()) m_launcher.dropWing(m_launchTime, bRight); }
 
     float  GetPctElevator()     const { return m_controls.elevator; }
     float  GetPctAilerons()     const { return m_controls.aileron; }
@@ -171,6 +177,13 @@ public:
     static STDMETHODIMP WheelBrakeOff(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP CableReleasePull(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
     static STDMETHODIMP CableReleaseClose(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+
+    // Instructor controls for the winch launch.
+    static STDMETHODIMP WinchPowerUp(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WinchPowerDown(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WinchPowerFade(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WingDropLeft(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
+    static STDMETHODIMP WingDropRight(__in ISimObject& Sim, __in double dProperty, __in int iIndex);
 
     static STDMETHODIMP GetPctElevator(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetPctAilerons(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);

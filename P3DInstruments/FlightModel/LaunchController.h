@@ -21,6 +21,8 @@ public:
 		LAUNCHING = 6
 	};
 
+	static constexpr NumberT DEFAULT_POWER = 0.8; // about right for 8-10 kts headwind.
+
 private:
 
 	Simulation* pSimulation;
@@ -32,7 +34,7 @@ private:
 	
 	// target position whilst winching.  Doesn't mean that the throttle position is set to 
 	// this at any given point in time but it's where it will be during the majority of the launch.
-	NumberT targetThrottle = 0.8;
+	NumberT targetThrottle = DEFAULT_POWER;
 
 	bool powerFade = false;
 	NumberT powerFadeStartTime = 0.0;
@@ -50,6 +52,8 @@ private:
 
 	void levelWings(float dt);
 	void holdWingsLevel();
+	void endLaunch();
+	NumberT fadedThrottle(NumberT time) const;
 
 	void showText(const char* text);
 	void playSound(const char* name);
@@ -64,7 +68,9 @@ public:
 	bool isLaunching() const { return inProgress; }
 	Stage getStage() const { return stage; }
 	void release();
-	void startPowerFade(NumberT startTime, NumberT seconds = 10.0);
+	// Fades the winch power to nothing. Time must be from the same clock as tick().
+	// Returns false if ignored because there's no power on yet or it's already fading.
+	bool startPowerFade(NumberT startTime, NumberT seconds = 10.0);
 	void dropWing(NumberT startTime, bool rollRight);
 	NumberT adjustPower(NumberT amount);
 	void setPower(NumberT amount);

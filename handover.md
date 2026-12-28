@@ -7,9 +7,9 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 ## Where we are
 
 - Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
-- Step 6, the instructor controls, has not been started.
+- Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - Everything is committed on `winch-pdk`, but not pushed.
-- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after the step 5 changes, and the launch sounds are beside it.
+- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6.
 
 ### What has been confirmed in P3D
 
@@ -23,6 +23,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Wheel brake, lever and button | Yes | Not confirmed |
 | Winch launch and cable release | Yes | Launch works; releasing and aborting not confirmed |
 | Launch sounds and properties | Yes | Not confirmed |
+| Instructor controls (step 6) | Yes | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
 ## What's been done
@@ -48,6 +49,22 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 
 That commit also includes debug output lines in `dllmain.cpp` and a local debugger setting in `ASK21_Winch.vcxproj.user`.
 
+### Instructor controls (step 6)
+
+Events in the DLL, with default keys in the control map. The keys only work on the PC running P3D.
+
+| Event | Key | What it does |
+|---|---|---|
+| `WinchPowerDown`, `WinchPowerUp` | Ctrl+F5, Ctrl+F6 | Changes winch power by 10%, before or during a launch. Goes back to 80% when the launch ends. |
+| `WinchPowerFade` | Ctrl+F7 | Fades the power to nothing over 10 seconds. Ignored until "all out". |
+| `WingDropLeft`, `WingDropRight` | Ctrl+F8, Ctrl+F9 | Pushes that wing down until the cable comes off. Ignored unless launching. |
+
+Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
+
+- The power fade is now smooth, works during the ground run, and isn't restarted by repeating it.
+- The wing drop force is removed however the launch ends. It used to stay on after a weak link break in the ground run.
+- Roll rate no longer builds up while the wings are held, so a wing drop set early isn't sudden.
+
 ## P3D setup that isn't in the repo
 
 A new machine needs all of these.
@@ -56,12 +73,12 @@ A new machine needs all of these.
 2. **`aircraft.cfg`:** in `SimObjects\Airplanes\ASK 21_SimulatorWinch`, `[General]` needs:
    ```
    CategoryId={22e0950b-abd1-4e5c-af6c-e070fd0a8ebd}
-   ControlMapName=ASK21Winch2
+   ControlMapName=ASK21Winch3
    ControlMapFile=Controls\DefaultControlMap.xml
    ```
    The version before the control map lines were added is `aircraft.cfg.bak`.
 3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. The copy on this machine is up to date.
-4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch2`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
+4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch3`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
 
 | Control | Press | Release | T.A320 default | Other joysticks |
 |---|---|---|---|---|
@@ -73,8 +90,7 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 ## Next steps
 
 1. Fly it in P3D and work through the "Not confirmed" rows above. Try a launch in `P3DWinch` too.
-2. Step 6, instructor controls: events for winch power up/down, power fade and wing drop. `P3DWinch` has these as console keys.
-3. Fix the power fade in `LaunchController::tick()`. `fraction` starts from `targetThrottle` instead of 1, so power drops at once (by 20% at the default setting) before fading.
+2. Have the instructor station send the instructor events, if they can reach the DLL.
 
 ## Open questions
 

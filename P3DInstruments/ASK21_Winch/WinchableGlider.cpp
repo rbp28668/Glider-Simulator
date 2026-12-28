@@ -494,7 +494,14 @@ void WinchableGlider::CancelLaunch()
     if (m_launcher.isLaunching())
     {
         m_launcher.release();
+        ResetWinchPower();
     }
+}
+
+// Undo any change the instructor made, ready for the next launch.
+void WinchableGlider::ResetWinchPower()
+{
+    m_launcher.setPower(LaunchController::DEFAULT_POWER);
 }
 
 bool WinchableGlider::IsReadyToLaunch() const
@@ -548,6 +555,41 @@ STDMETHODIMP WinchableGlider::CableReleasePull(__in ISimObject& Sim, __in double
 STDMETHODIMP WinchableGlider::CableReleaseClose(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
 {
     static_cast<WinchableGlider&>(Sim).SetCableRelease(false);
+    return S_OK;
+}
+
+// Works before or during a launch. Power goes back to normal when the launch ends.
+static const double WINCH_POWER_STEP = 0.1;
+
+STDMETHODIMP WinchableGlider::WinchPowerUp(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).AdjustWinchPower(WINCH_POWER_STEP);
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::WinchPowerDown(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).AdjustWinchPower(-WINCH_POWER_STEP);
+    return S_OK;
+}
+
+// Fades the winch power to nothing, as if it had failed. Ignored unless the winch is pulling.
+STDMETHODIMP WinchableGlider::WinchPowerFade(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).FadeWinchPower();
+    return S_OK;
+}
+
+// Pushes a wing down until the cable comes off. Ignored unless launching.
+STDMETHODIMP WinchableGlider::WingDropLeft(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).DropWing(false);
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::WingDropRight(__in ISimObject& Sim, __in double dProperty, __in int iIndex)
+{
+    static_cast<WinchableGlider&>(Sim).DropWing(true);
     return S_OK;
 }
 
@@ -738,6 +780,10 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         {
             m_launchTime += dDeltaT;
             m_launcher.tick((float)m_launchTime);
+            if (!m_launcher.isLaunching()) // cable came off by itself
+            {
+                ResetWinchPower();
+            }
         }
 
         // Advance the flight model by exactly the time P3D has asked for.
@@ -871,6 +917,13 @@ HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WheelBrakeOff"), TEXT("bool"), WinchableGlider::WheelBrakeOff, EVENTTYPE_NORMAL);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CableReleasePull"), TEXT("bool"), WinchableGlider::CableReleasePull, EVENTTYPE_NORMAL);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("CableReleaseClose"), TEXT("bool"), WinchableGlider::CableReleaseClose, EVENTTYPE_NORMAL);
+
+    // Instructor controls
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WinchPowerUp"), TEXT("bool"), WinchableGlider::WinchPowerUp, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WinchPowerDown"), TEXT("bool"), WinchableGlider::WinchPowerDown, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WinchPowerFade"), TEXT("bool"), WinchableGlider::WinchPowerFade, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WingDropLeft"), TEXT("bool"), WinchableGlider::WingDropLeft, EVENTTYPE_NORMAL);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("WingDropRight"), TEXT("bool"), WinchableGlider::WingDropRight, EVENTTYPE_NORMAL);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctElevator"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("PctAilerons"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);

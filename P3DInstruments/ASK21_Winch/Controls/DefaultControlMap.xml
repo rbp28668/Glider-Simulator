@@ -11,7 +11,31 @@
          P3D saves its own copy of this map (in Standard.xml) and then ignores changes made here,
          so after changing the defaults, give the map a new name in both files. -->
     <SimControls.Map>
-        <Name>T.A320 Copilot.ASK21Winch2</Name>
+        <!-- Instructor controls. These are in addition to the standard keys. -->
+        <Name>KEYBOARD_MAIN.ASK21Winch3</Name>
+        <Entry>
+            <Key>CTRL+F5</Key>
+            <Down>WinchPowerDown</Down>
+        </Entry>
+        <Entry>
+            <Key>CTRL+F6</Key>
+            <Down>WinchPowerUp</Down>
+        </Entry>
+        <Entry>
+            <Key>CTRL+F7</Key>
+            <Down>WinchPowerFade</Down>
+        </Entry>
+        <Entry>
+            <Key>CTRL+F8</Key>
+            <Down>WingDropLeft</Down>
+        </Entry>
+        <Entry>
+            <Key>CTRL+F9</Key>
+            <Down>WingDropRight</Down>
+        </Entry>
+    </SimControls.Map>
+    <SimControls.Map>
+        <Name>T.A320 Copilot.ASK21Winch3</Name>
         <Axis>
             <AxName>XAxis</AxName>
             <Index>0</Index>

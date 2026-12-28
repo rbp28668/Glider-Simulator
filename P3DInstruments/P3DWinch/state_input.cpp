@@ -283,12 +283,11 @@ void StateInput::onData(void* pData, SimObject* pObject) {
 			break;
 
 		case 'f':
-			if (launcher.isLaunching()) {
+			if (launcher.startPowerFade(data.time)) {
 				std::cout << "Power fade" << std::endl;
-				launcher.startPowerFade(data.time);
 			}
 			else {
-				std::cout << "No Power fade - not launching" << std::endl;
+				std::cout << "No Power fade - winch power not on, or already fading" << std::endl;
 			}
 			break;
 
