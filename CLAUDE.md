@@ -20,7 +20,7 @@ Projects in `P3DInstruments/P3DInstruments.sln`:
 - `ASK21_Winch` (DLL): runs `FlightModel` inside P3D as a PDK SimObject (`WinchableGlider`).
 - `P3DCommon` (static lib): shared SimConnect wrappers and networking.
 - `P3DInstruments` (exe): sends Condor-format instrument packets from P3D.
-- `P3DControl` (exe): remote control of P3D by UDP (port 3000), HTTP (`http://localhost/p3dapi/`) and Lua scripts.
+- `P3DControl` (exe): remote control of P3D by UDP (port 3000), HTTP (`http://localhost/p3dapi/`) and Lua scripts. See `P3DControl/EVENTS.md`.
 - `P3DToPDA` (exe): sends NMEA GPS data over serial, UDP or TCP.
 
 ## Build and test

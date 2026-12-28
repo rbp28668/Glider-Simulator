@@ -142,7 +142,7 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 ## Next steps
 
 1. Fly it in P3D and work through the "Not confirmed" rows above. Try a launch in `P3DWinch` too.
-2. Have the instructor station send the instructor events, if they can reach the DLL.
+2. Have the instructor station send the instructor events, if they can reach the DLL. `P3DInstruments/P3DControl/EVENTS.md` explains how P3DControl sends events from HTTP and Lua, and how to test this.
 
 ## Open questions
 
