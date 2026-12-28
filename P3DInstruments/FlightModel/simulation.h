@@ -40,6 +40,7 @@ class Simulation {
     // Derived values for driving P3d    
     V3d<NumberT> vel_dot; // Linear velocity derivative - linear acceleration
     V3d<NumberT> omega_dot; // Angular velocity derivative - angular acceleration
+    V3d<NumberT> specific_force; // Acceleration without gravity (m/s^2, body axes), which is what instruments feel
 
     NumberT rollBias = 0.0; // adds roll bias force-  primarily for simulating wing drops
 
@@ -53,13 +54,22 @@ class Simulation {
     V3d<NumberT> calculate_linear_acceleration(const StateVector<NumberT>& state, const V3d<NumberT>& forces_body);
     V3d<NumberT> calculate_angular_acceleration(const StateVector<NumberT>& state, const V3d<NumberT>& moments_body);
     V3d<NumberT> calculate_position_derivative(const StateVector<NumberT>& state);
-    V3d<NumberT> apply_wind_to_state(const StateVector<NumberT>&state, const V3d<NumberT>&wind_earth);
+    V3d<NumberT> apply_wind_to_state(const StateVector<NumberT>&state, const V3d<NumberT>&wind_earth) const;
 
 public:
 
     // Acceleration values from last update.
     const V3d<NumberT>& get_linear_acceleration() const { return vel_dot;}
     const V3d<NumberT>& get_angular_acceleration() const { return omega_dot; }
+
+    // Acceleration without gravity, body axes (m/s^2). (0, 0, -9.81) when parked level.
+    const V3d<NumberT>& get_specific_force() const { return specific_force; }
+
+    // Wind used for the last update, NED (m/s).
+    V3d<NumberT> get_wind() const { return world.get_wind_vector(state.position(), total_time); }
+
+    // Velocity through the air, body axes (m/s).
+    V3d<NumberT> get_air_velocity() const { return apply_wind_to_state(state, get_wind()); }
 
     // Current state vector
     StateVector<NumberT>& get_state() { return state; }
@@ -110,12 +120,14 @@ public:
     // Sets a bias to roll in Nm
     void setRollBias(NumberT bias) { rollBias = bias; }
 
-    // speed (in any direction)
+    // speed over the ground (in any direction)
     NumberT getTotalVelocity() const {
         return state.TotalAirspeed();
     }
 
     NumberT getIndicatedAirspeed() const {
-        return state.velocity()[0];  // TODO TAS->IAS conversion
+        // The pitot only reads air from ahead. The model uses sea level air density at all
+        // heights, so there's no TAS->IAS conversion to do.
+        return std::max(NumberT(0), get_air_velocity()[0]);
     }
 };

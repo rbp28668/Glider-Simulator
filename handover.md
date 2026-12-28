@@ -8,8 +8,9 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 
 - Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
+- The instrument readings are written and pass in the harness. They haven't been tried in P3D.
 - Everything is committed on `winch-pdk`, but not pushed.
-- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6.
+- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6 and the instrument readings.
 
 ### What has been confirmed in P3D
 
@@ -24,6 +25,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Winch launch and cable release | Yes | Launch works; releasing and aborting not confirmed |
 | Launch sounds and properties | Yes | Not confirmed |
 | Instructor controls (step 6) | Yes | Not confirmed |
+| Instrument readings and yaw string | Yes | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
 ## What's been done
@@ -65,6 +67,24 @@ Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
 - The wing drop force is removed however the launch ends. It used to stay on after a weak link break in the ground run.
 - Roll rate no longer builds up while the wings are held, so a wing drop set early isn't sudden.
 
+### Instrument readings
+
+The DLL now provides these under P3D's standard names, for the cockpit gauges and `P3DInstruments`. P3D (since v4.5) uses an aircraft's own property in place of its standard one.
+
+| Property | Notes |
+|---|---|
+| `AIRSPEED INDICATED`, `AIRSPEED TRUE` | Speed through the air, so includes wind |
+| `KOHLSMAN SETTING MB` | Always the actual sea level pressure (QNH); there's no altimeter knob |
+| `ATTITUDE INDICATOR PITCH/BANK DEGREES` | P3D's signs: nose up and right bank are negative |
+| `DELTA HEADING RATE`, `TURN INDICATOR RATE` | Positive to the right |
+| `TURN COORDINATOR BALL` | Positive to the right, full scale at 0.5 rad. |
+| `G FORCE` | |
+| `VARIOMETER RATE` | Total energy. `P3DInstruments` ignores it and works out its own from height and airspeed. |
+| `YAW STRING ANGLE` | Positive when the free end is to the right; follows the airflow including wind, so a crosswind moves it on the ground; fully follows it from 2 m/s (4 knots), straight below 1 m/s. Moves the yaw string in the 3D cockpit, see P3D setup below. |
+| `TURN INDICATOR SWITCH`, `VARIOMETER SWITCH` | Always on |
+
+Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstringangle`, but no panel in `CondorInstrumentsJFX` shows it.
+
 ## P3D setup that isn't in the repo
 
 A new machine needs all of these.
@@ -79,6 +99,7 @@ A new machine needs all of these.
    The version before the control map lines were added is `aircraft.cfg.bak`.
 3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. The copy on this machine is up to date.
 4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch3`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
+5. **Yaw string:** the string in the 3D cockpit is a gauge, `panel\b21_yawstring_v2\yawstring.xml`, drawn on the model's `$PAN4` texture. It used to follow the slip ball, which made it move only about half as far as it should. Its rotation script is now `(A:YAW STRING ANGLE,radians)`. The original is `yawstring.xml.bak`.
 
 | Control | Press | Release | T.A320 default | Other joysticks |
 |---|---|---|---|---|
@@ -94,6 +115,7 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 ## Open questions
 
+- Is P3D's wind vector (`m_vWind`) the way the wind blows, as the DLL assumes, or where it comes from? The SDK doesn't say. Check with a parked glider: a headwind should show on the ASI, and a crosswind from the right should blow the yaw string left.
 - Does `TOW_PLANE_RELEASE` reach a PDK aircraft? The instructor station sends it for both its winch and yellow knob buttons. The DLL doesn't handle it yet.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 

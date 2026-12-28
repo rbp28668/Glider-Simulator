@@ -240,6 +240,8 @@ V3d<NumberT> Simulation::calculate_linear_acceleration(const StateVector<NumberT
 
 	auto mass = aircraft.mass;
 
+	specific_force = V3d<NumberT>(forces_body[0] / mass, forces_body[1] / mass, forces_body[2] / mass);
+
 	// Total force in body frame
 	auto Fx_total = forces_body[0] + mass * g_body[0];
 	auto Fy_total = forces_body[1] + mass * g_body[1];
@@ -340,7 +342,7 @@ V3d<NumberT> Simulation::calculate_position_derivative(const StateVector<NumberT
 // Returns:
 //    new state object with corrected
 //    airspeed vector in body frame (m/s)
-V3d<NumberT> Simulation::apply_wind_to_state(const StateVector<NumberT>& state, const V3d<NumberT>& wind_earth) {
+V3d<NumberT> Simulation::apply_wind_to_state(const StateVector<NumberT>& state, const V3d<NumberT>& wind_earth) const {
 	auto velocity = state.velocity();
 	auto u = velocity[0];
 	auto v = velocity[1];

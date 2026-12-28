@@ -99,6 +99,7 @@ void InstrumentData::onData(void *pData, SimObject* pObject) {
 		strncpy_s(pInstruments->radiofrequency, sizeof(pInstruments->radiofrequency),f,_TRUNCATE);
 		pInstruments->slipball = data.slipBall / 128.0;
 		pInstruments->time = 12.0; // TODO: time
+		pInstruments->yawstringangle = data.yawString;
 		pInstruments->turnrate = -data.turnRate;  // condor uses opposite sense
 		pInstruments->vario = data.vario;
 

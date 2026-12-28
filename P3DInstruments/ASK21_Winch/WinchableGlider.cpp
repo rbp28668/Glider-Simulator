@@ -669,6 +669,155 @@ STDMETHODIMP WinchableGlider::GetRudderDeflection(__in const ISimObject& Sim, __
     return S_OK;
 }
 
+// Smooth the forces that the instruments feel, as the damping in real ones does. Otherwise
+// they'd shake with every bump of the ground run.
+static const double INSTRUMENT_LAG = 0.2; // s
+
+void WinchableGlider::UpdateFeltForce(double dDeltaT)
+{
+    const double blend = 1.0 - exp(-dDeltaT / INSTRUMENT_LAG);
+    const V3d<NumberT>& force = m_flightModel.get_specific_force();
+    for (int i = 0; i < 3; ++i)
+    {
+        m_feltForce[i] += (force[i] - m_feltForce[i]) * blend;
+    }
+}
+
+static const double GRAVITY = 9.81; // m/s^2, as in the flight model
+
+double WinchableGlider::GetTrueAirspeed() const
+{
+    const V3d<NumberT> air = m_flightModel.get_air_velocity();
+    return sqrt(air[0] * air[0] + air[1] * air[1] + air[2] * air[2]) * METRES_TO_FEET;
+}
+
+// There's no altimeter knob, so it's always set to the actual sea level pressure (QNH). That
+// matches P3D's INDICATED ALTITUDE for this aircraft, which is its true altitude.
+double WinchableGlider::GetKohlsman() const
+{
+    static const double PSF_TO_MB = 0.4788026;
+    return m_WeatherInfo.m_fSeaLevelPressure * PSF_TO_MB;
+}
+
+double WinchableGlider::GetHeadingRate() const
+{
+    const auto rpy = m_flightModel.get_state().orientation().to_euler();
+    const auto rates = m_flightModel.get_state().angular_velocity();
+    const double cosPitch = max(cos(rpy[1]), 0.1); // heading is meaningless when pointing straight up or down
+    return (rates[1] * sin(rpy[0]) + rates[2] * cos(rpy[0])) / cosPitch;
+}
+
+// Ball angle that reads as full scale. The K21 panel then shows the ball at its true angle.
+static const double SLIP_BALL_FULL_SCALE = 0.5; // rad
+
+// The ball hangs in line with the force the pilot feels.
+double WinchableGlider::GetSlipBall() const
+{
+    const double angle = atan2(-m_feltForce[1], max(-m_feltForce[2], 0.1 * GRAVITY)); // limited for when there's no weight on it
+    return max(min(angle / SLIP_BALL_FULL_SCALE, 1.0), -1.0);
+}
+
+double WinchableGlider::GetGForce() const
+{
+    return -m_feltForce[2] / GRAVITY;
+}
+
+// Total energy vario: rate of gain of height plus speed energy, so it shows lift and sink but not the
+// effect of pulling up or pushing over. That's the vertical wind plus the work done by the
+// forces other than gravity.
+double WinchableGlider::GetVarioRate() const
+{
+    const V3d<NumberT> air = m_flightModel.get_air_velocity();
+    const double work = (m_feltForce[0] * air[0] + m_feltForce[1] * air[1] + m_feltForce[2] * air[2]) / GRAVITY;
+    return (work - m_flightModel.get_wind()[2]) * METRES_TO_FEET;
+}
+
+// The string lies along the airflow, so it blows to the left when slipping to the right, or when
+// there's a crosswind from the right on the ground. The slip ball shows neither directly: it only
+// feels forces. The string stays straight when there's too little air, from any direction, to move it.
+double WinchableGlider::GetYawString() const
+{
+    static const double LIMP_SPEED = 1.0;   // m/s, about 2 knots
+    static const double FLYING_SPEED = 2.0; // m/s, about 4 knots
+    const V3d<NumberT> air = m_flightModel.get_air_velocity();
+    const double speed = sqrt(air[0] * air[0] + air[1] * air[1]);
+    const double lift = max(min((speed - LIMP_SPEED) / (FLYING_SPEED - LIMP_SPEED), 1.0), 0.0);
+    return lift > 0 ? -atan2(air[1], air[0]) * lift : 0.0;
+}
+
+STDMETHODIMP WinchableGlider::GetAirspeedIndicated(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetIndicatedAirspeed();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetAirspeedTrue(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetTrueAirspeed();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetKohlsman(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetKohlsman();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetAttitudePitch(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetAttitudePitch();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetAttitudeBank(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetAttitudeBank();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetHeadingRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetHeadingRate();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetTurnRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetTurnRate();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetSlipBall(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetSlipBall();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetGForce();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetVarioRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetVarioRate();
+    return S_OK;
+}
+
+STDMETHODIMP WinchableGlider::GetYawString(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = static_cast<const WinchableGlider&>(Sim).GetYawString();
+    return S_OK;
+}
+
+// For the switches of instruments that are always on.
+STDMETHODIMP WinchableGlider::GetInstrumentOn(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
+{
+    dProperty = 1.0;
+    return S_OK;
+}
+
 STDMETHODIMP WinchableGlider::GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)
 {
     dProperty = static_cast<const WinchableGlider&>(Sim).GetAlpha();
@@ -788,6 +937,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
 
         // Advance the flight model by exactly the time P3D has asked for.
         m_flightModel.advance(dDeltaT, m_controls, world);
+        UpdateFeltForce(dDeltaT);
 
         const NumberT earthPolarRadius = ms_WorldConstants.m_dPolarRadius * FEET_TO_METRES;
         const NumberT earthEquatorialRadius = ms_WorldConstants.m_dEquatorialRadius * FEET_TO_METRES;
@@ -947,6 +1097,21 @@ HRESULT RegisterProperties(__in __notnull ISimObjectManagerV400* pSimObjectMgr) 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YOKE Y POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctElevator);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YOKE X POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctAilerons);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("RUDDER PEDAL POSITION"), TEXT("percent over 100"), WinchableGlider::GetPctRudder);
+
+    // Standard simvars for instruments. Ours replace P3D's, which mostly read 0 for this kind of aircraft.
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("AIRSPEED INDICATED"), TEXT("Feet per second"), WinchableGlider::GetAirspeedIndicated);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("AIRSPEED TRUE"), TEXT("Feet per second"), WinchableGlider::GetAirspeedTrue);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("KOHLSMAN SETTING MB"), TEXT("Millibars"), WinchableGlider::GetKohlsman);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("ATTITUDE INDICATOR PITCH DEGREES"), TEXT("Radians"), WinchableGlider::GetAttitudePitch);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("ATTITUDE INDICATOR BANK DEGREES"), TEXT("Radians"), WinchableGlider::GetAttitudeBank);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("DELTA HEADING RATE"), TEXT("Radians per second"), WinchableGlider::GetHeadingRate);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("TURN INDICATOR RATE"), TEXT("Radians per second"), WinchableGlider::GetTurnRate);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("TURN INDICATOR SWITCH"), TEXT("Bool"), WinchableGlider::GetInstrumentOn);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("TURN COORDINATOR BALL"), TEXT("Position"), WinchableGlider::GetSlipBall);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("G FORCE"), TEXT("GForce"), WinchableGlider::GetGForce);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("VARIOMETER RATE"), TEXT("Feet per second"), WinchableGlider::GetVarioRate);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("VARIOMETER SWITCH"), TEXT("Bool"), WinchableGlider::GetInstrumentOn);
+    pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("YAW STRING ANGLE"), TEXT("Radians"), WinchableGlider::GetYawString);
 
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Alpha"), TEXT("Radians"), WinchableGlider::GetAlpha);
     pSimObjectMgr->RegisterProperty(GetClassId(), TEXT("Beta"), TEXT("Radians"), WinchableGlider::GetBeta);

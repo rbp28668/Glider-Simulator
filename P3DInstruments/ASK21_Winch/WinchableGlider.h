@@ -61,7 +61,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
 
     IBaseObjectV400* m_pBaseObject;
     SurfaceInfoV400 m_SurfaceInfo;
-    WeatherInfoV400 m_WeatherInfo;
+    WeatherInfoV400 m_WeatherInfo{};
     static WorldConstants  ms_WorldConstants;
 
     Simulation m_flightModel; // the actual flight model.
@@ -70,6 +70,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     PdkAnnouncer m_announcer;     // must be before m_launcher, which uses it.
     LaunchController m_launcher{ &m_announcer, &m_flightModel }; // runs the winch launch sequence.
     double m_launchTime = 0;      // simulated seconds since the launch started.
+    V3d<NumberT> m_feltForce{ 0, 0, -9.81 }; // smoothed specific force (m/s^2, body axes) for the ball, G and vario.
     bool m_launchArmed = false;   // cable release was pulled ready for a launch: letting go starts it.
     MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
@@ -83,6 +84,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     void SyncStateFromBase();
     void CancelLaunch();
     void ResetWinchPower();
+    void UpdateFeltForce(double dDeltaT);
     bool IsReadyToLaunch() const;
     static bool IsExternallyPositioned(int bfMode);
 
@@ -123,6 +125,18 @@ public:
 
     float  GetAlpha()           const { return m_flightModel.get_state().AngleOfAttack(); }
     float  GetBeta()            const { return m_flightModel.get_state().SideslipAngle(); }
+    // Instruments. Signs are P3D's: nose up is negative pitch and right bank is negative bank.
+    double GetTrueAirspeed()    const; // ft/s
+    double GetKohlsman()        const; // mb
+    double GetAttitudePitch()   const { return -m_flightModel.get_state().orientation().to_euler()[1]; }
+    double GetAttitudeBank()    const { return -m_flightModel.get_state().orientation().to_euler()[0]; }
+    double GetHeadingRate()     const; // rad/s, positive right
+    double GetTurnRate()        const { return m_flightModel.get_state().angular_velocity()[2]; } // rad/s, positive right
+    double GetSlipBall()        const; // -1 to 1, positive right
+    double GetGForce()          const;
+    double GetVarioRate()       const; // ft/s, total energy
+    double GetYawString()       const; // rad, positive when the string's free end is to the right
+
     float  GetTotalVelocity()   const { return m_flightModel.getTotalVelocity(); }
     bool   IsOnGround()         const { return m_flightModel.is_on_ground(); }
 
@@ -198,6 +212,20 @@ public:
     static STDMETHODIMP GetElevatorDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetAileronDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetRudderDeflection(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+
+    // Instrument readings, for the cockpit gauges and P3DInstruments.
+    static STDMETHODIMP GetAirspeedIndicated(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetAirspeedTrue(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetKohlsman(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetAttitudePitch(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetAttitudeBank(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetHeadingRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetTurnRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetSlipBall(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetGForce(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetVarioRate(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetYawString(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
+    static STDMETHODIMP GetInstrumentOn(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
 
     static STDMETHODIMP GetAlpha(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
     static STDMETHODIMP GetBeta(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex);
