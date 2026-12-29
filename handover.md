@@ -150,6 +150,7 @@ A new machine needs all of these.
 3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. The copy on this machine is up to date.
 4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch3`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
 5. **Yaw string:** the string in the 3D cockpit is a gauge, `panel\b21_yawstring_v2\yawstring.xml`, drawn on the model's `$PAN4` texture. It used to follow the slip ball, which made it move only about half as far as it should. Its rotation script is now `(A:YAW STRING ANGLE,radians)`. The original is `yawstring.xml.bak`.
+6. **`exe.xml`:** in `C:\ProgramData\Lockheed Martin\Prepar3D v5`, starts P3DControl, P3DInstruments and P3DToPDA. Add `-minimised` to each `<CommandLine>` to start them minimised, as P3D has no setting for that and the instructor station no longer does it. Install the new programs first: older ones stop if they're given an option they don't know.
 
 | Control | Press | Release | T.A320 default | Other joysticks |
 |---|---|---|---|---|

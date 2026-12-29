@@ -53,6 +53,8 @@ A Visual Studio solution containing the P3D add-ons:
 * **P3DCommon** contains shared SimConnect and networking code.
 * **P3DWebApiDriverDemo** is a small C# example of calling the P3DControl web API.
 
+P3D starts P3DControl, P3DInstruments and P3DToPDA from its `exe.xml`.  Add `-minimised` to their `<CommandLine>` there to start them with their windows minimised.
+
 To build, you need Visual Studio with the v142 (VS 2019) C++ toolset and the Prepar3D v5 SDK.  Set the `P3DSDK` environment variable to the SDK folder, then open `P3DInstruments/P3DInstruments.sln` and build the x64 configuration.
 
 ## CGC_Sim_IOS

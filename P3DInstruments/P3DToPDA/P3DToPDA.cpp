@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include <iostream>
+#include "../P3DCommon/ConsoleWindow.h"
 #include "../P3DCommon/Prepar3D.h"
 #include "../P3DCommon/SimObjectDataRequest.h"
 #include "LocationData.h"
@@ -88,11 +89,13 @@ int main(int argc, char* argv[])
 			}
 		} else if (arg == "-verbose") {
 			verbose = true;
+		} else if (arg == "-minimised") {
+			minimiseConsole();
 		} else if (arg == "-help" || arg == "?" ) {
 			std::cout << "Usage:" << std::endl;
-			std::cout << "P3DToPDA [ -serial <com-port> ] [-verbose] [-delay <mS>]" << std::endl;
-			std::cout << "P3DToPDA [ -tcp <IP> <port> ] [-verbose] [-delay <mS>]" << std::endl;
-			std::cout << "P3DToPDA [ -udp <IP> <port> ] [-verbose] [-delay <mS>]" << std::endl;
+			std::cout << "P3DToPDA [ -serial <com-port> ] [-verbose] [-minimised] [-delay <mS>]" << std::endl;
+			std::cout << "P3DToPDA [ -tcp <IP> <port> ] [-verbose] [-minimised] [-delay <mS>]" << std::endl;
+			std::cout << "P3DToPDA [ -udp <IP> <port> ] [-verbose] [-minimised] [-delay <mS>]" << std::endl;
 			return 1;
 		} else {
 			std::cerr << "Unrecognised option " << arg << std::endl;

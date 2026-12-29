@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include <iostream>
+#include "../P3DCommon/ConsoleWindow.h"
 #include "../P3DCommon/Prepar3D.h"
 #include "../P3DCommon/SimObjectData.h"
 #include "../P3DCommon/SimObjectDataRequest.h"
@@ -32,9 +33,11 @@ int main(int argc, char* argv[])
 
 		} else if (arg == "-verbose") {
 			verbose = true;
+		} else if (arg == "-minimised") {
+			minimiseConsole();
 		} else if (arg == "-help" || arg == "?" ) {
 			std::cout << "Usage:" << std::endl;
-			std::cout << "P3DInstruments [ -host <IP> ] [ -port <port> ] [-verbose]" << std::endl;
+			std::cout << "P3DInstruments [ -host <IP> ] [ -port <port> ] [-verbose] [-minimised]" << std::endl;
 			return 1;
 		} else {
 			std::cerr << "Unrecognised option " << arg << std::endl;

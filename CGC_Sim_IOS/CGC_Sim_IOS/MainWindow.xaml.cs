@@ -57,28 +57,12 @@ namespace CGC_Sim_IOS
 
         [DllImport("user32.dll")]
         static extern bool SetForegroundWindow(IntPtr hWnd);
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-        [DllImport("user32.dll", SetLastError = true)]
-        static extern int GetWindowLong(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", SetLastError = true)]
         internal static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
         [DllImport("user32.dll", SetLastError = true)]
         internal static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, SetWindowPosFlags uFlags);
 
 
-        public enum GWL
-        {
-            GWL_WNDPROC = (-4),
-            GWL_HINSTANCE = (-6),
-            GWL_HWNDPARENT = (-8),
-            GWL_STYLE = (-16),
-            GWL_EXSTYLE = (-20),
-            GWL_USERDATA = (-21),
-            GWL_ID = (-12)
-        }
-
-        const int WS_MINIMIZE = 0x20000000;
         private Simulator sim = new Simulator();
         private SimRestConnection simRest = new SimRestConnection();
         private int rewindCount = 1;
@@ -135,9 +119,6 @@ namespace CGC_Sim_IOS
 
         private List<String> Traffic_Aircraft = new List<String>();
         private string traffic_Aircraft = "";
-
-
-        const int SW_SHOWMINNOACTIVE = 7;
 
         private IgcManager igcManager = new IgcManager();
         private LuaScriptManager luaScriptManager = new LuaScriptManager();
@@ -257,37 +238,6 @@ namespace CGC_Sim_IOS
             } while (true);
         }
 
-        private void minimiseTask(object obj)
-        {
-            string processName = (string)obj;
-            int loop = 0;
-            int numToMinimise = 1;
-            if (processName == "P3DInstruments")
-            {
-                numToMinimise++;
-            }
-            while (numToMinimise > 0 && loop < 10)
-            {
-                Process[] pArray = Process.GetProcessesByName(processName);
-                foreach(Process p in pArray)
-                {
-                    var handle = p.MainWindowHandle;
-                    // Check if Window is already
-                    int style = GetWindowLong(p.MainWindowHandle, (int)GWL.GWL_STYLE);
-                    if (!((style & WS_MINIMIZE) == WS_MINIMIZE))
-                    {
-                        //It's not minimized
-                        ShowWindow(handle, SW_SHOWMINNOACTIVE);
-                        Console.WriteLine(processName + " minimised");
-                        numToMinimise--;
-                    }
-                 }
-                Thread.Sleep(5000);
-                loop++;
-            }
-            Console.WriteLine(processName + " exiting");
-        }
-
         #endregion
 
         // Starts P3D if it isn't running. P3D starts P3DControl, and PollP3DControl then connects to it.
@@ -316,9 +266,6 @@ namespace CGC_Sim_IOS
             {
                 closeWinchXDialog = StartHelper(closeWinchXDialogTask, null);
             }
-            StartHelper(minimiseTask, "P3DControl");
-            StartHelper(minimiseTask, "P3DInstruments");
-            StartHelper(minimiseTask, "P3DToPDA");
         }
 
         // Background threads end with the program.
