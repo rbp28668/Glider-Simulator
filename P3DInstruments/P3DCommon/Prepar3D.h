@@ -139,6 +139,7 @@ private:
 	void logEvent(const char* pszEvent, DWORD dwState = 0);
 	void showVersionInformation(SIMCONNECT_RECV* pData);
 	void handleSystemEvent(SIMCONNECT_RECV* pData);
+	void handleFilenameEvent(SIMCONNECT_RECV* pData);
 	void handleException(SIMCONNECT_RECV* pData);
 	void handleSimObjectData(SIMCONNECT_RECV* pData);
 	void handleSimObjectDataByType(SIMCONNECT_RECV* pData);

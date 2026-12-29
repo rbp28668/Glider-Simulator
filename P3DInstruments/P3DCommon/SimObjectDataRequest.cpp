@@ -60,6 +60,15 @@ void SimObjectDataRequest::createRequest( void) {
 }
 
 
+// Call when the user's aircraft may have changed, see SimObjectData::renewDefinition.
+void SimObjectDataRequest::renew()
+{
+	if (pSimObject->id() == SIMCONNECT_OBJECT_ID_USER) {
+		pData->renewDefinition();
+	}
+	createRequest(); // replaces the one with the same request ID.
+}
+
 void SimObjectDataRequest::	handle(SIMCONNECT_RECV_SIMOBJECT_DATA *pObjData) {
 	assert(pObjData != 0);
 	assert(pObjData->dwID == SIMCONNECT_RECV_ID_SIMOBJECT_DATA);

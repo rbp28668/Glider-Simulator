@@ -34,6 +34,14 @@ void SimObjectDataRequestList::remove(int idx)
 	requests.erase(idx);
 }
 
+void SimObjectDataRequestList::renewRequests() {
+	for (auto it = requests.begin(); it != requests.end(); ++it) {
+		if (it->second != 0) {
+			it->second->renew();
+		}
+	}
+}
+
 void SimObjectDataRequestList::createRequests() {
 	for(std::map<long, SimObjectDataRequest*>::iterator it = requests.begin();
 		it != requests.end();

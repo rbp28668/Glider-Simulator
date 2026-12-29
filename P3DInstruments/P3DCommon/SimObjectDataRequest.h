@@ -29,6 +29,7 @@ public:
 	virtual ~SimObjectDataRequest(void);
 
 	void createRequest(void);
+	void renew();
 	void handle(SIMCONNECT_RECV_SIMOBJECT_DATA *pObjData);
 	void stop();
 };

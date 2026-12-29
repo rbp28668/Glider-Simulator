@@ -134,6 +134,7 @@ void Prepar3D::registerSystemEvents()
 	subscribeToSystemEvent(EVENT_ID::EVENT_SIM_STOP, "SimStop", "Unable to subscribe to SimStop");
 	subscribeToSystemEvent(EVENT_ID::EVENT_PAUSE, "Pause", "Unable to subscribe to Pause");
 	subscribeToSystemEvent(EVENT_ID::EVENT_SIM, "Sim", "Unable to subscribe to Sim");
+	subscribeToSystemEvent(EVENT_ID::EVENT_AIRCRAFT_LOADED, "AircraftLoaded", "Unable to subscribe to AircraftLoaded");
 	subscribeToSystemEvent(EVENT_ID::EVENT_CRASHED, "Crashed", "Unable to subscribe to Crashed");
 	subscribeToSystemEvent(EVENT_ID::EVENT_CRASH_RESET, "CrashReset", "Unable to subscribe to CrashReset");
 	subscribeToSystemEvent(EVENT_ID::EVENT_OBJECT_ADDED, "ObjectAdded", "Unable to subscribe to ObjectAdded");
@@ -192,7 +193,8 @@ void Prepar3D::handleSystemEvent(SIMCONNECT_RECV* pData)
 	case to_underlying(EVENT_ID::EVENT_SIM_START):
 		logEvent("Sim Start");
 		// Defer creation of SimConnect requests until the sim proper has started.
-		dataRequests.createRequests();
+		// Renewed as there may be a different aircraft.
+		dataRequests.renewRequests();
 		waitingDataRequests = false;
 		weatherStations().refresh();
 		started = true;
@@ -247,6 +249,18 @@ void Prepar3D::handleSystemEvent(SIMCONNECT_RECV* pData)
 		(*iter)->handleEvent(evt);
 	}
 
+}
+
+// System events that come with a file name.
+void Prepar3D::handleFilenameEvent(SIMCONNECT_RECV* pData)
+{
+	SIMCONNECT_RECV_EVENT_FILENAME* evt = (SIMCONNECT_RECV_EVENT_FILENAME*)pData;
+	if (evt->uEventID == to_underlying(EVENT_ID::EVENT_AIRCRAFT_LOADED)) {
+		logEvent("Aircraft Loaded");
+		if (started || scenarioRunning) { // otherwise Sim Start does it
+			dataRequests.renewRequests();
+		}
+	}
 }
 
 void Prepar3D::handleException(SIMCONNECT_RECV* pData)
@@ -446,6 +460,10 @@ void Prepar3D::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 
 	case SIMCONNECT_RECV_ID_EVENT:
 		handleSystemEvent(pData);
+		break;
+
+	case SIMCONNECT_RECV_ID_EVENT_FILENAME:
+		handleFilenameEvent(pData);
 		break;
 
 	case SIMCONNECT_RECV_ID_SIMOBJECT_DATA:

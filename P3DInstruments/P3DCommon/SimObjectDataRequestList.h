@@ -16,6 +16,9 @@ public:
 	// Create SimConnect requests for each registered request.
 	void createRequests();
 
+	// As createRequests but also makes the data definitions again, for a new aircraft.
+	void renewRequests();
+
 	SimObjectDataRequestList();
 	~SimObjectDataRequestList();
 };

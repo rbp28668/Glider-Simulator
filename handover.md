@@ -104,6 +104,8 @@ The DLL now provides these under P3D's standard names, for the cockpit gauges an
 
 Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstringangle`, but no panel in `CondorInstrumentsJFX` shows it.
 
+**Changing aircraft:** P3D ties a SimConnect data definition to the aircraft that was loaded when the definition was made. One made with the winch glider loaded reads the DLL's properties, such as `AIRSPEED TRUE`, as 0 once another glider is loaded. The other way round, the winch glider's airspeed leaves out the wind. So `P3DCommon` makes its definitions for the user's aircraft again on `SimStart` and `AircraftLoaded` (`SimObjectData::renewDefinition`). That covers `P3DControl`, `P3DInstruments` and `P3DToPDA`. Any other SimConnect program needs to do the same, or be restarted.
+
 ### Limits and crash detection
 
 `LimitMonitor` in `FlightModel` has two levels: going past a limit is recorded, and going far enough past it is a crash. The DLL then stops the glider, calls P3D's `SetCrashMode()`, which shows P3D's crash message, and resets the scenario 5 seconds later. That only happens if P3D's crash detection setting is on. `P3DWinch` doesn't use it yet.

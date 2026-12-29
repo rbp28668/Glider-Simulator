@@ -11,6 +11,7 @@ SIMCONNECT_DATA_DEFINITION_ID SimObjectData::definitionIndex = 0;
 SimObjectData::SimObjectData(Prepar3D* pTargetSim)
 	:pSim(pTargetSim)
 	,definitionId(definitionIndex++)
+	,previousId(definitionId)
 	,count(0)
 	,pdi(0)
 {
@@ -21,6 +22,7 @@ SimObjectData::SimObjectData(Prepar3D* pTargetSim, DataItem* pItems)
 	: pSim(pTargetSim)
 	, pdi(pItems)
 	, definitionId(definitionIndex++)
+	, previousId(definitionId)
 {
 	assert(pTargetSim != 0);
 	assert(pItems);
@@ -34,6 +36,23 @@ SimObjectData::SimObjectData(Prepar3D* pTargetSim, DataItem* pItems)
 SimObjectData::~SimObjectData(void)
 {
 	::SimConnect_ClearDataDefinition(pSim->getHandle(), definitionId);
+	if (previousId != definitionId) {
+		::SimConnect_ClearDataDefinition(pSim->getHandle(), previousId);
+	}
+}
+
+// P3D ties each item to the aircraft that's loaded when the definition is made. If that
+// aircraft's DLL provides the item (as ASK21_Winch does with AIRSPEED TRUE) then it reads as
+// 0 once another type of aircraft is loaded. So make the definition again, with a new ID.
+// Data must then be requested again. The old definition is kept until the next time as
+// another thread may be just about to send with it.
+void SimObjectData::renewDefinition() {
+	if (previousId != definitionId) {
+		::SimConnect_ClearDataDefinition(pSim->getHandle(), previousId);
+	}
+	previousId = definitionId;
+	definitionId = definitionIndex++;
+	createDefinition();
 }
 
 void SimObjectData::createDefinition() {
@@ -57,8 +76,11 @@ void SimObjectData::createDefinition() {
 
 void SimObjectData::handle(SIMCONNECT_RECV_SIMOBJECT_DATA *pObjData, SimObject* pObject){
 	assert(pObjData != 0);
-	assert(pObjData->dwDefineID == definitionId);
 	assert(pObject);
+
+	if (pObjData->dwDefineID != definitionId) {
+		return; // sent before the definition was renewed.
+	}
 	
 	void *pData = (void*)&pObjData->dwData; 
 	onData(pData, pObject);

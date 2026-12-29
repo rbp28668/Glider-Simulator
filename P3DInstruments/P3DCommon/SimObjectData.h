@@ -14,6 +14,7 @@ public:
 private:
 	Prepar3D* pSim;
 	SIMCONNECT_DATA_DEFINITION_ID definitionId;
+	SIMCONNECT_DATA_DEFINITION_ID previousId; // replaced by definitionId, same as it if none
 	static SIMCONNECT_DATA_DEFINITION_ID definitionIndex;
 	DataItem* pdi;
 	int count;
@@ -34,6 +35,7 @@ public:
 	virtual ~SimObjectData(void);
 
 	void createDefinition();
+	void renewDefinition();
 	void handle(SIMCONNECT_RECV_SIMOBJECT_DATA *pObjData, SimObject* pObject);
 	void send(void* pObjData, size_t dataSize, SIMCONNECT_OBJECT_ID objectID = SIMCONNECT_OBJECT_ID_USER);
 
