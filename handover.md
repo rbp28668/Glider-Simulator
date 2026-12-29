@@ -80,7 +80,9 @@ Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
 - **Web API and Lua:** launch, release, set power, fade, wing drop and status. The commands, an example script and how they reach the DLL are in `P3DInstruments/P3DControl/EVENTS.md`.
 - **DLL:** `WinchRemote` has its own SimConnect connection. It also takes P3D's `TOW_PLANE_RELEASE`.
 - **Instructor station:** a Winch tab (`WinchPanel.xaml`) shows the stage, power and cable tension. Buttons are only enabled when they'd work, and the reason is shown if a command is refused.
-- **Station project file:** this branch had an old copy that couldn't build. It now uses .NET 4.8 and `P3DSDK`, and includes `IgcManager.cs` and `LuaScriptManager.cs`, as on `ios_altimeter`. That was the only working change to the station there; the rest is formatting, generated files, signing keys and build output. `origin/Fly_Elise_1` has a `V5 Release` build configuration that isn't here. **It's the only one that defines `P3Dv5`; every configuration on this branch starts P3D v4 and looks in `Prepar3D v4 Files` for scenarios and scripts.**
+- **Station project file:** this branch had an old copy that couldn't build. It now uses .NET 4.8 and `P3DSDK`, and includes `IgcManager.cs` and `LuaScriptManager.cs`, as on `ios_altimeter`. That was the only working change to the station there; the rest is formatting, generated files, signing keys and build output.
+- **Station settings:** the P3D program, P3D's documents folder and P3DControl's address are now in `App.config` (`CGC_Sim_IOS.exe.config` once built), set for P3D v5. They replace the `P3Dv5` build setting, so `V5 Release` on `origin/Fly_Elise_1` isn't needed. **Check `P3DProgram` on each machine.** On the development PC, P3D is in `C:\Program Files\Lockheed Martin\Prepar3D v5`.
+- **Station startup and shutdown:** the window can be used while P3D starts, and buttons that need P3D do nothing until it's connected. Closing P3D and shutting down the PC now happen when the window closes, instead of in a destructor. Tested off-screen without P3D; connecting to P3D and the PC shutdown haven't been tested.
 
 ### Instrument readings
 
@@ -154,7 +156,7 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 1. Fly it in P3D and work through the "Not confirmed" rows above. Try a launch in `P3DWinch` too.
 2. Check winch control in P3D. Load the winch glider with P3DControl running and open `http://localhost/p3dapi/winch/status`: it should say `available: true`. Then try the Winch tab, and the Yellow Knob button during a launch.
-3. Bring the `V5 Release` configuration over from `origin/Fly_Elise_1`, or make the station work out the P3D version itself.
+3. Check the instructor station with P3D: that it starts and connects, and that a release build closes P3D and shuts down the PC.
 
 ## Open questions
 
@@ -178,4 +180,4 @@ Build commands are in `CLAUDE.md`. Close P3D before rebuilding the DLL, as it lo
 
 The harness drives the real `WinchableGlider` through a fake P3D object. It is **not in the repo**: it's in a temporary folder that can be cleared at any time, `C:\Users\bruce\AppData\Local\Temp\claude\s\963631155418\scratchpad\slew`. `test.cpp` covers slew, timing, controls and animation, `launch.cpp` covers launches, sounds and properties, `inst.cpp` the instrument readings, and `crash.cpp` limits and crashes. It would need tidying up before being added to the repo.
 
-A second one, in `rig` beside it, runs the real P3DControl, DLL code and Winch panel against a fake SimConnect: `build.py`, then `test.py`. Don't start the whole instructor station to test it, because it can start P3D and the release build shuts the PC down when it closes.
+A second one, in `rig` beside it, runs the real P3DControl, DLL code and Winch panel against a fake SimConnect: `build.py`, then `test.py`. `st/go.py` runs a debug build of the whole station off-screen, with a dummy program in place of P3D. Never do that with a release build, as it shuts the PC down when it closes.

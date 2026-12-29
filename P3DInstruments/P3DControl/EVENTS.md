@@ -106,10 +106,10 @@ The Lua names are registered at the top of each `*Scripting.cpp`; the HTTP comma
 
 It uses both routes:
 
-- **Directly through SimConnect:** pause, slew, `TOW_PLANE_REQUEST`, `TOW_PLANE_RELEASE`, `SITUATION_RESET`. Mapped in `MainWindow.xaml.cs:417-449`.
-- **Through P3DControl:** `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs:910`. It takes `{ handler, command, "name=value", ... }`. Used for position, failures, weather, traffic, the tug, the winch and scripts.
+- **Directly through SimConnect:** pause, slew, `TOW_PLANE_REQUEST`, `TOW_PLANE_RELEASE`, `SITUATION_RESET`. Mapped in `InitSimConnectionEvents` and sent with `SendEvent`, both in `MainWindow.xaml.cs`.
+- **Through P3DControl:** `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs`. It takes `{ handler, command, "name=value", ... }`. Used for position, failures, weather, traffic, the tug, the winch and scripts.
 
-It lists scripts by reading the folder itself (`LuaScriptManager.cs`), taking only names like `IOS_<type>_<description>.lua`. Only `IOS_Aerotow_...` scripts appear in the aerotow list (`MainWindow.xaml.cs:845`).
+It lists scripts by reading the folder itself (`LuaScriptManager.cs`), taking only names like `IOS_<type>_<description>.lua`. Only `IOS_Aerotow_...` scripts appear in the aerotow list (`Button_Request_Aerotow_Click` in `MainWindow.xaml.cs`).
 
 `RunCmdAsync` uses `HtmlEncode`, not URL encoding, so a value containing `&`, `%`, `+` or `#` arrives wrong.
 

@@ -90,6 +90,7 @@
       <HintPath>..\packages\Newtonsoft.Json.12.0.2\lib\net45\Newtonsoft.Json.dll</HintPath>
     </Reference>
     <Reference Include="System" />
+    <Reference Include="System.Configuration" />
     <Reference Include="System.Data" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
@@ -114,6 +115,7 @@
     <Compile Include="LuaScriptManager.cs" />
     <Compile Include="Scenario.cs" />
     <Compile Include="Simulator.cs" />
+    <Compile Include="StationSettings.cs" />
     <Compile Include="WinchStatus.cs" />
     <Compile Include="WinchPanel.xaml.cs">
       <DependentUpon>WinchPanel.xaml</DependentUpon>

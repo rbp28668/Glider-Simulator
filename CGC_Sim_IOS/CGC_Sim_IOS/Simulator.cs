@@ -174,6 +174,23 @@ namespace CGC_Sim_IOS
 
         #endregion
 
+        // Whether P3D is ready to be connected to. This takes over a second if it isn't,
+        // so call it from a background thread.
+        public static bool IsAcceptingConnections()
+        {
+            try
+            {
+                using (new SimConnect("CGC_IOS_Test", IntPtr.Zero, 0, null, 0))
+                {
+                    return true;
+                }
+            }
+            catch (COMException)
+            {
+                return false;
+            }
+        }
+
         public bool OpenSimConnection(IntPtr handle)
         {
             bool rc = false;
@@ -214,11 +231,7 @@ namespace CGC_Sim_IOS
                 // Do you want to show a console window?
                 start.WindowStyle = ProcessWindowStyle.Hidden;
                 start.CreateNoWindow = false;
-#if(P3Dv5)
-                start.FileName = "C:\\SimP3Dv5\\Lockheed Martin\\Prepar3D v5\\Prepar3D.exe";
-#else
-                start.FileName = "C:\\SimP3D\\Lockheed Martin\\Prepar3D v4\\Prepar3D.exe";
-#endif
+                start.FileName = StationSettings.P3DProgram;
                 if (initialScenario == "")
                 {
                     Process proc = Process.Start(start);
@@ -922,7 +935,7 @@ namespace CGC_Sim_IOS
             try
             {
                 // This just builds up the full URL from bits on the command line as a convenience. 
-                string url = "http://localhost/p3dapi/";
+                string url = StationSettings.P3DControlUrl;
                 int index = 0;
                 url += args[index++];
                 url += "/";

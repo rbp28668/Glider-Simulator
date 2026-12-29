@@ -38,13 +38,7 @@ namespace CGC_Sim_IOS
         {
             try
             {
-                var value = System.Environment.GetEnvironmentVariable("USERPROFILE");
-                string path;
-#if (P3Dv5)
-                path = value + "\\Documents\\Prepar3D v5 Files\\Script";
-#else
-                path = value + "\\Documents\\Prepar3D v4 Files\\Script";
-#endif
+                string path = StationSettings.ScriptFolder;
                 string[] fileArray = System.IO.Directory.GetFiles(@path, "*.lua");
                 foreach (string fileName in fileArray)
                 {
@@ -57,7 +51,7 @@ namespace CGC_Sim_IOS
 
                 foreach (string fileName in fileArray)
                 {
-                    string strScript = fileName.Substring(path.Length + 1);
+                    string strScript = System.IO.Path.GetFileName(fileName);
                     if (strScript.StartsWith("IOS_"))
                     {
                         char[] delimiterChars = { '_' };
@@ -82,7 +76,8 @@ namespace CGC_Sim_IOS
                 }
             }
             catch (Exception ex)
-            { 
+            {
+                Console.WriteLine("Unable to list the scripts: " + ex.Message);
             }
         }
 

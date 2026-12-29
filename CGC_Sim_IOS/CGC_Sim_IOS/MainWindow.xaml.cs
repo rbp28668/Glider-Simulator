@@ -98,9 +98,6 @@ namespace CGC_Sim_IOS
         private float fieldHeight = 0.0f;
 
         private Thread closeWinchXDialog = null;
-        private Thread minimiseP3DControl = null;
-        private Thread minimiseP3DInstruments1 = null;
-        private Thread minimiseP3DToPDA = null;
 
         private List<Scenario> Scenarios = new List<Scenario>();
         private List<String> Scenario_Airfields = new List<String>();
@@ -125,7 +122,9 @@ namespace CGC_Sim_IOS
 
 
         private Scenario selectedScenario = null;
-        private bool p3DAlreadyConnected = false;
+        private bool connectionReady = false;   // connected to P3D and set up
+        private bool connecting = false;
+        private bool closed = false;
 
         private bool simPausedOnStartingSlew = false;
         private bool simSlewing = false;
@@ -142,23 +141,12 @@ namespace CGC_Sim_IOS
         private IgcManager igcManager = new IgcManager();
         private LuaScriptManager luaScriptManager = new LuaScriptManager();
 
+        // null unless connected to P3D. See ConnectToP3D.
         public SimConnect SimConnection
         {
             get
             {
-                if (sim.SimConnection == null)
-                {
-                    if (!p3DAlreadyConnected)
-                    {
-                        if (sim.OpenSimConnection(handle))
-                        {
-                            System.Threading.Thread.Sleep(1000);
-                            InitSimConnectionEvents();
-                            p3DAlreadyConnected = true;
-                        }
-                    }                    
-                }
-                return sim.SimConnection;
+                return connectionReady ? sim.SimConnection : null;
             }
         }
 
@@ -228,26 +216,23 @@ namespace CGC_Sim_IOS
 
         }
 
-        ~MainWindow()
+        private void Window_Closed(object sender, EventArgs e)
         {
-#if (DEBUG)
-#else
+            closed = true;
             CloseSimConnection();
-            sim.KillP3D();
-#endif
-
             if (handleSource != null)
             {
                 handleSource.RemoveHook(HandleSimConnectEvents);
             }
 #if (DEBUG)
 #else
+            sim.KillP3D();
+
             var psi = new ProcessStartInfo("shutdown", "/s /t 30");
             psi.CreateNoWindow = true;
             psi.UseShellExecute = false;
             Process.Start(psi);
 #endif
-
         }
 
         #region CGCWindows
@@ -310,37 +295,97 @@ namespace CGC_Sim_IOS
 
         #endregion
 
-        private async Task<bool> LaunchP3D()
+        // Starts P3D if it isn't running, then connects to it.
+        private async Task LaunchP3D()
         {
-            Process[] p = Process.GetProcessesByName("Prepar3D");
-            if (p.Count() == 0)
+            if (Process.GetProcessesByName("Prepar3D").Length == 0)
             {
-                // P3D isn't running so need to launch
-                sim.StartP3D(defaultScenario);
-                p3DAlreadyConnected = false;
+                CloseSimConnection();   // in case P3D went without telling us
+                try
+                {
+                    sim.StartP3D(defaultScenario);
+                }
+                catch (Exception ex)
+                {
+                    // Carry on, as P3D can still be started by hand.
+                    Console.WriteLine("Unable to start " + StationSettings.P3DProgram + ": " + ex.Message);
+                }
 
-                closeWinchXDialog = new Thread(closeWinchXDialogTask);
-                closeWinchXDialog.Start();
-
-                minimiseP3DControl = new Thread(minimiseTask);
-                minimiseP3DControl.Start("P3DControl");
-
-                minimiseP3DInstruments1 = new Thread(minimiseTask);
-                minimiseP3DInstruments1.Start("P3DInstruments");
-
-                minimiseP3DToPDA = new Thread(minimiseTask);
-                minimiseP3DToPDA.Start("P3DToPDA");
-
-             }
-
-            while (SimConnection == null)
-            {
-                Thread.Sleep(1000);
-                Console.WriteLine("Waiting for Simulator Connection");
+                if (closeWinchXDialog == null)
+                {
+                    closeWinchXDialog = StartHelper(closeWinchXDialogTask, null);
+                }
+                StartHelper(minimiseTask, "P3DControl");
+                StartHelper(minimiseTask, "P3DInstruments");
+                StartHelper(minimiseTask, "P3DToPDA");
             }
-           return true;
+
+            await ConnectToP3D();
         }
 
+        // Background threads end with the program.
+        private static Thread StartHelper(ParameterizedThreadStart task, string parameter)
+        {
+            Thread thread = new Thread(task);
+            thread.IsBackground = true;
+            thread.Start(parameter);
+            return thread;
+        }
+
+        // Keeps trying until P3D answers. The window can be used in the meantime.
+        private async Task ConnectToP3D()
+        {
+            if (connecting || connectionReady) return;
+            connecting = true;
+            try
+            {
+                Console.WriteLine("Waiting for Simulator Connection");
+                while (!connectionReady && !closed)
+                {
+                    bool accepting = await Task.Run(() => Simulator.IsAcceptingConnections());
+                    if (accepting && !closed && sim.OpenSimConnection(handle))
+                    {
+                        AddSimConnectionHandlers();
+                        await Task.Delay(1000);
+                        // P3D may have quit, or the window closed, during the delay.
+                        if (sim.SimConnection != null && !closed)
+                        {
+                            InitSimConnectionEvents();
+                            connectionReady = true;
+                        }
+                    }
+                    else
+                    {
+                        await Task.Delay(1000);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Something more than P3D not being ready, such as a missing SimConnect library.
+                Console.WriteLine("Unable to connect to P3D: " + ex.Message);
+            }
+            finally
+            {
+                connecting = false;
+            }
+
+            if (connectionReady)
+            {
+                await ShowTab(tabControl.SelectedItem as TabItem);
+            }
+        }
+
+        // Sends an event to the user's aircraft. Does nothing if not connected to P3D.
+        private void SendEvent(EVENTS simEvent)
+        {
+            if (SimConnection == null)
+            {
+                Console.WriteLine("Not connected to P3D, so can't send " + simEvent);
+                return;
+            }
+            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, simEvent, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+        }
 
         #region P3D Events
 
@@ -352,9 +397,9 @@ namespace CGC_Sim_IOS
             {
                 case WM_USER_SIMCONNECT:
                     {
-                        if (SimConnection != null)
+                        if (sim.SimConnection != null)
                         {
-                            SimConnection.ReceiveMessage();
+                            sim.SimConnection.ReceiveMessage();
                             isHandled = true;
                         }
                     }
@@ -368,87 +413,88 @@ namespace CGC_Sim_IOS
         }
 
 
-        // Set up all the SimConnect related event handlers 
+        // These must be added before any messages are read, or P3D's first ones would be missed.
+        private void AddSimConnectionHandlers()
+        {
+            sim.SimConnection.OnRecvOpen += new SimConnect.RecvOpenEventHandler(SimCon_OnRecvOpen);
+            sim.SimConnection.OnRecvQuit += new SimConnect.RecvQuitEventHandler(SimCon_OnRecvQuit);
+            sim.SimConnection.OnRecvException += new SimConnect.RecvExceptionEventHandler(SimCon_OnRecvException);
+            sim.SimConnection.OnRecvEvent += new SimConnect.RecvEventEventHandler(SimCon_OnRecvEvent);
+            sim.SimConnection.OnRecvWeatherObservation += new SimConnect.RecvWeatherObservationEventHandler(SimCon_OnRevWeatherObservation);
+            sim.SimConnection.OnRecvSimobjectDataBytype += new SimConnect.RecvSimobjectDataBytypeEventHandler(SimCon_OnRecvSimobjectDataBytype);
+        }
+
+        // Set up the events and data that we want from P3D, and the events we send.
         private void InitSimConnectionEvents()
         {
             try
             {
-                if (SimConnection != null)
+                if (sim.SimConnection != null)
                 {
-                    // listen to connect and quit msgs 
-                    SimConnection.SetNotificationGroupPriority(GROUP_IDS.GROUP_1, SimConnect.SIMCONNECT_GROUP_PRIORITY_HIGHEST);
-                    SimConnection.OnRecvOpen += new SimConnect.RecvOpenEventHandler(SimCon_OnRecvOpen);
-                    SimConnection.OnRecvQuit += new SimConnect.RecvQuitEventHandler(SimCon_OnRecvQuit);
-
-                    // listen to exceptions 
-                    SimConnection.OnRecvException += new SimConnect.RecvExceptionEventHandler(SimCon_OnRecvException);
-
-                    // listen to events 
-                    SimConnection.OnRecvEvent += new SimConnect.RecvEventEventHandler(SimCon_OnRecvEvent);
-                    SimConnection.OnRecvWeatherObservation += new SimConnect.RecvWeatherObservationEventHandler(SimCon_OnRevWeatherObservation);
+                    // events this program sends 
+                    sim.SimConnection.SetNotificationGroupPriority(GROUP_IDS.GROUP_1, SimConnect.SIMCONNECT_GROUP_PRIORITY_HIGHEST);
 
                     // catch a simobject data request 
                     // Subscribe to system events 
-                    SimConnection.SubscribeToSystemEvent(EVENTS.ONESEC, "6Hz");
-                    SimConnection.SubscribeToSystemEvent(EVENTS.FOURSECS, "4sec");
-                    SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTART, "SimStart");
-                    SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTOP, "SimStop");
-                    SimConnection.SubscribeToSystemEvent(EVENTS.PAUSE, "Pause");
-                    SimConnection.SubscribeToSystemEvent(EVENTS.CRASH_RESET, "CrashReset");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.ONESEC, "6Hz");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.FOURSECS, "4sec");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTART, "SimStart");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTOP, "SimStop");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.PAUSE, "Pause");
+                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.CRASH_RESET, "CrashReset");
 
                     // Initially turn the events off 
-                    SimConnection.SetSystemEventState(EVENTS.ONESEC, SIMCONNECT_STATE.ON);
-                    SimConnection.SetSystemEventState(EVENTS.FOURSECS, SIMCONNECT_STATE.ON);
-                    SimConnection.SetSystemEventState(EVENTS.SIMSTART, SIMCONNECT_STATE.ON);
-                    SimConnection.SetSystemEventState(EVENTS.SIMSTOP, SIMCONNECT_STATE.ON);
+                    sim.SimConnection.SetSystemEventState(EVENTS.ONESEC, SIMCONNECT_STATE.ON);
+                    sim.SimConnection.SetSystemEventState(EVENTS.FOURSECS, SIMCONNECT_STATE.ON);
+                    sim.SimConnection.SetSystemEventState(EVENTS.SIMSTART, SIMCONNECT_STATE.ON);
+                    sim.SimConnection.SetSystemEventState(EVENTS.SIMSTOP, SIMCONNECT_STATE.ON);
 
                     // define a data structure
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "title", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Latitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Longitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Altitude", "feet", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Number Of Engines", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Yaw String Angle", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "YAW STRING PCT EXTENDED", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Turn coordinator ball", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "title", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Latitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Longitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Altitude", "feet", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Number Of Engines", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Yaw String Angle", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "YAW STRING PCT EXTENDED", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Turn coordinator ball", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
 
-                    SimConnection.RegisterDataDefineStruct<Struct1>(DEFINITIONS.Struct1);
-                    SimConnection.OnRecvSimobjectDataBytype += new SimConnect.RecvSimobjectDataBytypeEventHandler(SimCon_OnRecvSimobjectDataBytype);
+                    sim.SimConnection.RegisterDataDefineStruct<Struct1>(DEFINITIONS.Struct1);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.PAUSE_TOGGLE, "PAUSE_TOGGLE");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.PAUSE_TOGGLE, "PAUSE_TOGGLE");
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW, "SLEW_TOGGLE");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW, "SLEW_TOGGLE");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW, false);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_FREEZE, "SLEW_FREEZE");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW_FREEZE, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_FREEZE, "SLEW_FREEZE");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW_FREEZE, false);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_LEFT, "SLEW_LEFT");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_RIGHT, "SLEW_RIGHT");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_PLUS, "SLEW_AHEAD_PLUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_MINUS, "SLEW_AHEAD_MINUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.AXIS_SLEW_AHEAD_SET, "AXIS_SLEW_AHEAD_SET");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_PLUS, "SLEW_HEADING_PLUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_MINUS, "SLEW_HEADING_MINUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_PLUS, "SLEW_ALTIT_PLUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_MINUS, "SLEW_ALTIT_MINUS");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_SLOW, "SLEW_ALTIT_UP_SLOW");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_DN_SLOW, "SLEW_ALTIT_DN_SLOW");
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_FAST, "SLEW_ALTIT_UP_FAST");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_LEFT, "SLEW_LEFT");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_RIGHT, "SLEW_RIGHT");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_PLUS, "SLEW_AHEAD_PLUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_MINUS, "SLEW_AHEAD_MINUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.AXIS_SLEW_AHEAD_SET, "AXIS_SLEW_AHEAD_SET");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_PLUS, "SLEW_HEADING_PLUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_MINUS, "SLEW_HEADING_MINUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_PLUS, "SLEW_ALTIT_PLUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_MINUS, "SLEW_ALTIT_MINUS");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_SLOW, "SLEW_ALTIT_UP_SLOW");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_DN_SLOW, "SLEW_ALTIT_DN_SLOW");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_FAST, "SLEW_ALTIT_UP_FAST");
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_REQUEST, "TOW_PLANE_REQUEST");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_REQUEST, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_REQUEST, "TOW_PLANE_REQUEST");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_REQUEST, false);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_RELEASE, "TOW_PLANE_RELEASE");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_RELEASE, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_RELEASE, "TOW_PLANE_RELEASE");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_RELEASE, false);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_RESET, "SITUATION_RESET");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SITUATION_RESET, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_RESET, "SITUATION_RESET");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SITUATION_RESET, false);
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_SAVE, "SITUATION_SAVE");
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_SAVE, "SITUATION_SAVE");
 
-                    SimConnection.MapClientEventToSimEvent(EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, "FREEZE_LATITUDE_LONGITUDE_TOGGLE");
-                    SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, false);
+                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, "FREEZE_LATITUDE_LONGITUDE_TOGGLE");
+                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, false);
 
                  }
             }
@@ -461,34 +507,25 @@ namespace CGC_Sim_IOS
 
         private void CloseSimConnection()
         {
+            connectionReady = false;
+            if (sim.SimConnection == null) return;
             try
             {
-                if (SimConnection != null)
-                {
-                    // listen to connect and quit msgs 
-                    //SimConnection.OnRecvOpen += new SimConnect.RecvOpenEventHandler(SimCon_OnRecvOpen);
-                    //SimConnection.OnRecvQuit += new SimConnect.RecvQuitEventHandler(SimCon_OnRecvQuit);
-
-                    // listen to exceptions 
-                    //SimConnection.OnRecvException += new SimConnect.RecvExceptionEventHandler(SimCon_OnRecvException);
-
-                    // listen to events 
-                    //SimConnection.OnRecvEvent += new SimConnect.RecvEventEventHandler(SimCon_OnRecvEvent);
-
-                    // Unsubscribe from all the system events 
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.ONESEC);
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.FOURSECS);
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTART);
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTOP);
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.PAUSE);
-                    SimConnection.UnsubscribeFromSystemEvent(EVENTS.CRASH_RESET);
-                    sim.CloseSimConnection();
-                }
+                // Unsubscribe from all the system events 
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.ONESEC);
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.FOURSECS);
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTART);
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTOP);
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.PAUSE);
+                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.CRASH_RESET);
             }
             catch (Exception ex)
             {
-                System.Console.WriteLine("Problem Initialising Events!\n\n{0}\n\n{1}",
-                                          ex.Message, ex.StackTrace);
+                System.Console.WriteLine("Problem closing the connection to P3D: " + ex.Message);
+            }
+            finally
+            {
+                sim.CloseSimConnection();
             }
         }
 
@@ -662,7 +699,6 @@ namespace CGC_Sim_IOS
         {
             CloseSimConnection();
             sim.KillP3D();
-            p3DAlreadyConnected = false;
         }
 
         private void Button_Click_1(object sender, RoutedEventArgs e)
@@ -767,13 +803,7 @@ namespace CGC_Sim_IOS
         {
             try
             {
-                var value = System.Environment.GetEnvironmentVariable("USERPROFILE");
-                string path;
-#if(P3Dv5)
-                path = value + "\\Documents\\Prepar3D v5 Files";
-#else
-                path = value + "\\Documents\\Prepar3D v4 Files";
-#endif
+                string path = StationSettings.P3DDocuments;
                 string[] fileArray = Directory.GetFiles(@path, "*.fxml");
                 foreach (string fileName in fileArray)
                 {
@@ -788,7 +818,7 @@ namespace CGC_Sim_IOS
 
                 foreach (string fileName in fileArray)
                 {
-                    string strScenario = fileName.Substring(path.Length + 1);
+                    string strScenario = System.IO.Path.GetFileName(fileName);
                     if (strScenario.StartsWith("IOS_"))
                     {
                         Scenario scenario = new Scenario(fileName);
@@ -827,6 +857,7 @@ namespace CGC_Sim_IOS
             }
             catch (Exception ex)
             {
+                Console.WriteLine("Unable to list the scenarios: " + ex.Message);
             }
         }
 
@@ -842,7 +873,7 @@ namespace CGC_Sim_IOS
                 simRest.CMD_Position_Clear_History();
                 if (comboAerotows.SelectedIndex == -1)
                 {
-                    SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.TOW_PLANE_REQUEST, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+                    SendEvent(EVENTS.TOW_PLANE_REQUEST);
                 }
                 else
                 {
@@ -936,11 +967,11 @@ namespace CGC_Sim_IOS
                 comboAerotows.SelectedValuePath = "FileName";
                 comboAerotows.SelectedIndex = 0;
 
-                LaunchP3D();
                 Slider_Throttle.Minimum = 0;
                 Slider_Throttle.Maximum = 16383;
                 Slider_Throttle.Value = 0;
 
+                LaunchP3D();
             }
         }
 
@@ -1057,7 +1088,15 @@ namespace CGC_Sim_IOS
             if (lastTabName != item.Name)
             {
                 lastTabName = item.Name;
+                await ShowTab(item);
+            }
+        }
 
+        // Gets what a tab shows. Called when it's selected, and when P3D connects.
+        private async Task ShowTab(TabItem item)
+        {
+            if (item != null)
+            {
                 if (item.Name == "TabWeather")
                 {
                     if (SimConnection != null)
@@ -1099,63 +1138,65 @@ namespace CGC_Sim_IOS
             {
                 simRest.CMD_Position_Set(rewindCount);
             }
-           SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.PAUSE_TOGGLE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+           SendEvent(EVENTS.PAUSE_TOGGLE);
         }
 
         public void SlewStart()
         {
+            if (SimConnection == null) return;
             if (!simPausedOnStartingSlew && sim.IsPaused)
             {
                 simPausedOnStartingSlew = sim.IsPaused;
-                SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.PAUSE_TOGGLE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+                SendEvent(EVENTS.PAUSE_TOGGLE);
             }
             if (!simSlewing)
             {
-                SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+                SendEvent(EVENTS.SLEW);
                 simSlewing = true;
             }
         }
 
         public void SlewStop()
         {
+            if (SimConnection == null) return;
             simSlewing = false;
             if (simPausedOnStartingSlew)
             {
-                SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.PAUSE_TOGGLE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+                SendEvent(EVENTS.PAUSE_TOGGLE);
                 simPausedOnStartingSlew = false;
             }
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_FREEZE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+            SendEvent(EVENTS.SLEW_FREEZE);
+            SendEvent(EVENTS.SLEW);
     }
 
         private void Button_Slew_Click(object sender, RoutedEventArgs e)
         {
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);            //% USERPROFILE %\Documents\Prepar3D v4 Files
+            SendEvent(EVENTS.SLEW);
         }
 
         private void Button_Slew_Left_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_LEFT, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_LEFT);
 
         }
 
         private void Button_Slew_Forward_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_AHEAD_PLUS, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_AHEAD_PLUS);
         }
 
         private void Button_Slew_Right_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_RIGHT, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_RIGHT);
         }
 
         private void Button_Slew_Backwards_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_AHEAD_MINUS, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_AHEAD_MINUS);
         }
 
         private void Button_Slew_Freeze_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -1166,19 +1207,19 @@ namespace CGC_Sim_IOS
         private void Button_Slew_Rotate_Leftt_PreviewMouseUp(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_HEADING_PLUS, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_HEADING_PLUS);
         }
 
         private void Button_Slew_Up_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_ALTIT_UP_SLOW, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_ALTIT_UP_SLOW);
         }
 
         private void Button_Slew_Down_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SLEW_ALTIT_DN_SLOW, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SLEW_ALTIT_DN_SLOW);
         }
 
         #endregion
@@ -1186,28 +1227,30 @@ namespace CGC_Sim_IOS
         private void Button_Request_Winch_Click(object sender, RoutedEventArgs e)
         {
             simRest.CMD_Position_Clear_History();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.TOW_PLANE_RELEASE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.TOW_PLANE_RELEASE);
         }
 
  
         private void Button_Release_Cable_Click(object sender, RoutedEventArgs e)
         {
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.TOW_PLANE_RELEASE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.TOW_PLANE_RELEASE);
         }
 
         private void Button_Reset_Flight_Click(object sender, RoutedEventArgs e)
         {
             simRest.CMD_Position_Clear_History();
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.SITUATION_RESET, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.SITUATION_RESET);
         }
 
         private void Button_Save_Snapshot_Click(object sender, RoutedEventArgs e)
         {
+            if (SimConnection == null) return;
             SimConnection.FlightSave("Temp", "Snapshot", "", 0);
         }
 
         private void Button_Recall_Snapshot_Click(object sender, RoutedEventArgs e)
         {
+            if (SimConnection == null) return;
             simRest.CMD_Position_Clear_History();
             SimConnection.FlightLoad("Temp");
         }
@@ -1300,7 +1343,7 @@ namespace CGC_Sim_IOS
 
         private void Button_Freeze_Position_Click(object sender, RoutedEventArgs e)
         {
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            SendEvent(EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE);
         }
 
         #region Failures
@@ -1438,6 +1481,8 @@ namespace CGC_Sim_IOS
             TrafficHeight height = (TrafficHeight)comboTrafficHeight.SelectedItem;
             TrafficHeading heading = (TrafficHeading)comboTrafficRelativeHeading.SelectedItem;
 
+            if (speed == null || traffic_Aircraft == null) return;  // not filled in until P3D is connected
+
             string[] cmd = { "traffic", "launch", "name=" + traffic_Aircraft,
                 "range=" + range.Distance.ToString(),
                 "speed=" + speed.Speed.ToString(),
@@ -1455,22 +1500,11 @@ namespace CGC_Sim_IOS
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
 #if (DEBUG)
-            if (closeWinchXDialog != null) closeWinchXDialog.Abort();
-            if (minimiseP3DControl != null) minimiseP3DControl.Abort();
-            if (minimiseP3DInstruments1 != null) minimiseP3DInstruments1.Abort();
-            if (minimiseP3DToPDA != null) minimiseP3DToPDA.Abort();
 #else
             MessageBoxResult result = System.Windows.MessageBox.Show("Do you really want to close the simulator?", "Warning", MessageBoxButton.YesNo);
             if (result != MessageBoxResult.Yes)
             {
                 e.Cancel = true;
-            }
-            else
-            {
-                closeWinchXDialog.Abort();
-                minimiseP3DControl.Abort();
-                minimiseP3DInstruments1.Abort();
-                minimiseP3DToPDA.Abort();
             }
 #endif
         }

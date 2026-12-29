@@ -29,6 +29,12 @@ namespace CGC_Sim_IOS
                 currentAirfield = targetAirfield;
                 string[] cmd = { "igc", "list" };
                 dynamic response = await simRest.RunCmdAsync(cmd);
+                if (response == null)
+                {
+                    // No reply from P3DControl, so try again next time.
+                    currentAirfield = "";
+                    return;
+                }
                 Newtonsoft.Json.Linq.JObject jRep = response;
                 if (jRep.Count > 0)
                 {

@@ -59,7 +59,11 @@ To build, you need Visual Studio with the v142 (VS 2019) C++ toolset and the Pre
 ## CGC_Sim_IOS
 The instructor operating station: a Windows application for controlling the simulator.  It has tabs for flight, winch, scenarios, weather, traffic, recorded traffic, slew and tools.
 
-To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.8 and the managed SimConnect library from the Prepar3D SDK.  You may need to correct the path to that reference for your machine.
+To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.8 and the managed SimConnect library from the Prepar3D SDK.  It finds that through the `P3DSDK` environment variable.
+
+Settings for each machine are in `App.config`, which becomes `CGC_Sim_IOS.exe.config` beside the built program: `P3DProgram` (the P3D program to start), `P3DDocuments` (P3D's documents folder, which holds the scenarios and scripts) and `P3DControlUrl`.
+
+A release build shuts down the PC when it's closed.  A debug build doesn't.
 
 ## python_model
 A Python version of the ASK21 flight and winch model, with its own simple display.  It can be flown with a joystick or the mouse, and it sends instrument data to CondorInstrumentsJFX.  The model is described in [SIMULATION_DOCUMENTATION.md](python_model/docs/SIMULATION_DOCUMENTATION.md).
