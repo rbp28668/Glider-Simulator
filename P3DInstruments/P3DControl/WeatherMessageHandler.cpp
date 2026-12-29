@@ -253,6 +253,62 @@ bool WeatherMessageHandler::setGlobal(Simulator* pSim, Metar& m, DWORD seconds)
 	return true;
 }
 
+static bool weatherHere(Simulator* pSim, std::string& metar, std::string& reason)
+{
+	SimState::Data position = pSim->getState()->current();
+	if (position.Latitude == 0 && position.Longitude == 0) {
+		reason = "P3D hasn't reported the aircraft's position yet";
+		return false;
+	}
+	if (!pSim->weatherStations().observe((float)position.Latitude, (float)position.Longitude, 1000, metar)) {
+		reason = "P3D didn't report the weather";
+		return false;
+	}
+	return true;
+}
+
+bool WeatherMessageHandler::windHere(Simulator* pSim, SurfaceWind& wind, std::string& reason)
+{
+	std::string metar;
+	if (!weatherHere(pSim, metar, reason)) return false;
+	wind = SurfaceWind::fromMetar(metar);
+	return true;
+}
+
+bool WeatherMessageHandler::setWind(Simulator* pSim, int direction, int speed, int gust, const std::string& turbulence, DWORD seconds, std::string& reason)
+{
+	char letter = 0;
+	if (direction < 0 || direction > 360) {
+		reason = "The direction must be from 0 to 360";
+	}
+	else if (speed < 0 || speed > 99 || gust < 0 || gust > 99) {
+		reason = "The speed and gust must be from 0 to 99";
+	}
+	else if (gust != 0 && gust < speed) {
+		reason = "The gust can't be less than the speed";
+	}
+	else if (!turbulence.empty() && !SurfaceWind::parseTurbulence(turbulence, letter)) {
+		reason = "The turbulence must be N, L, M, H or S";
+	}
+	if (!reason.empty()) return false;
+
+	// Everything but the wind stays as it is at the aircraft.
+	std::string metar;
+	if (!weatherHere(pSim, metar, reason)) return false;
+
+	SurfaceWind wind = SurfaceWind::fromMetar(metar);
+	wind.direction = direction;
+	wind.speed = speed;
+	wind.gust = gust;
+	if (letter) wind.turbulence = letter;
+
+	if (!pSim->weatherStations().globalWeather()->setWeather(wind.applyTo(metar), seconds)) {
+		reason = "Unable to set the weather";
+		return false;
+	}
+	return true;
+}
+
 void WeatherMessageHandler::run(const std::string& cmd, const APIParameters& params, std::string& output)
 {
 	// List all available themes
@@ -286,6 +342,14 @@ void WeatherMessageHandler::run(const std::string& cmd, const APIParameters& par
 		else {
 			requestWeather(icao, output);
 		}
+	}
+	// Wind at the user's aircraft
+	else if (cmd == "here") {
+		reportWind(output);
+	}
+	// Sets the surface wind, and removes any winds aloft.
+	else if (cmd == "set_wind") {
+		setWind(params, output);
 	}
 	// request metar for the global weather.
 	else if (cmd == "request_global") { 
@@ -706,3 +770,34 @@ void WeatherMessageHandler::setGlobal(Metar& m, DWORD seconds, std::string& outp
 	}
 }
 
+void WeatherMessageHandler::reportWind(std::string& output)
+{
+	SurfaceWind wind;
+	std::string reason;
+	if (!windHere(pSim, wind, reason)) {
+		reportFailure(reason.c_str(), 0, output);
+		return;
+	}
+	JSONWriter json(output);
+	json.add("status", "OK");
+	json.add("direction", wind.direction);
+	json.add("speed", wind.speed);
+	json.add("gust", wind.gust);
+	json.add("turbulence", std::string(1, wind.turbulence));
+}
+
+void WeatherMessageHandler::setWind(const APIParameters& params, std::string& output)
+{
+	if (params.getString("direction").empty() || params.getString("speed").empty()) {
+		reportFailure("Must provide a direction and speed", 0, output);
+		return;
+	}
+	std::string reason;
+	if (setWind(pSim, params.getInt("direction"), params.getInt("speed"), params.getInt("gust"),
+		params.getString("turbulence"), params.getDWORD("seconds", WIND_CHANGE_SECONDS), reason)) {
+		reportSuccess(output);
+	}
+	else {
+		reportFailure(reason.c_str(), 0, output);
+	}
+}

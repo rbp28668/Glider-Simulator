@@ -1,39 +1,39 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Xml;
-using System.Xml.Linq;
+﻿using Newtonsoft.Json.Linq;
 
 namespace CGC_Sim_IOS
 {
+    // A scenario in P3D's documents folder, from P3DControl's scenario/list command.
     class Scenario
     {
-        public string FileName { get; set; } = "";
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
+        // Only scenarios for the station start with this. They're named IOS_<airfield>_<description>.fxml
+        public const string PREFIX = "IOS_";
 
-        public Scenario (string scenarioFilename)
+        public string FileName { get; private set; }    // without a folder
+        public string Title { get; private set; }
+        public string Description { get; private set; }
+
+        public string Airfield
         {
-            XElement xmlScenario = XElement.Load(scenarioFilename);
+            get { return AirfieldOf(FileName); }
+        }
 
-            IEnumerable<XElement> el = from xElement in xmlScenario.Descendants("Section")
-                                       where xElement.FirstAttribute.Value == "Main"
-                                       select xElement;
+        public string Text
+        {
+            get { return Title + " : " + Description; }
+        }
 
-            IEnumerable<XElement> description = from xElement in el.Descendants("Property")
-                                          where xElement.FirstAttribute.Value == "Description"
-                                          select xElement;
+        public Scenario(JToken json)
+        {
+            FileName = (string)json["filename"];
+            Title = (string)json["title"];
+            Description = (string)json["description"];
+        }
 
-            IEnumerable<XElement> title = from xElement in el.Descendants("Property")
-                                          where xElement.FirstAttribute.Value == "Title"
-                                          select xElement;
-
-            FileName = scenarioFilename;
-            Title = (string)title.ElementAt(0).LastAttribute.Value;
-            Description = (string)description.ElementAt(0).LastAttribute.Value;
-           
+        // The airfield in a scenario's file name, or an empty string if it isn't one of the station's.
+        public static string AirfieldOf(string fileName)
+        {
+            string name = System.IO.Path.GetFileName(fileName);
+            return name.StartsWith(PREFIX) ? name.Split('_')[1] : "";
         }
     }
 }

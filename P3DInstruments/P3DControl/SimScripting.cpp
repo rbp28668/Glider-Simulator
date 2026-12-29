@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include <timeapi.h>
 #include "SimScripting.h"
+#include "Simulator.h"
+#include "SimStatus.h"
 
 void SimScripting::registerMethods(Lua& lua)
 {
@@ -12,6 +14,7 @@ void SimScripting::registerMethods(Lua& lua)
     module.add("now", SimScripting::now);
     module.add("schedule", SimScripting::schedule);
     module.add("scheduleFromNow", SimScripting::scheduleFromNow);
+    module.add("status", SimScripting::status);
 
  }
 
@@ -68,4 +71,51 @@ int SimScripting::scheduleFromNow(lua_State* L)
     Lua* lua = Lua::get(L);
     lua->scheduleFromNow(mS, event);
     return 0;
+}
+
+static void setBoolean(lua_State* L, const char* name, bool value)
+{
+    lua_pushboolean(L, value);
+    lua_setfield(L, -2, name);
+}
+
+static void setInteger(lua_State* L, const char* name, int value)
+{
+    lua_pushinteger(L, value);
+    lua_setfield(L, -2, name);
+}
+
+static void setNumber(lua_State* L, const char* name, double value)
+{
+    lua_pushnumber(L, value);
+    lua_setfield(L, -2, name);
+}
+
+// status() - returns a table with the state of P3D and the user's aircraft.
+int SimScripting::status(lua_State* L)
+{
+    SimStatus::Report r = Lua::get(L)->getSim()->status()->current();
+
+    lua_createtable(L, 0, 13);
+    setBoolean(L, "running", r.running);
+    setBoolean(L, "paused", r.paused);
+    setBoolean(L, "crashed", r.crashed);
+    setBoolean(L, "slewing", r.slewing);
+    setInteger(L, "engines", r.engines);
+    setBoolean(L, "onGround", r.position.OnGround != 0);
+    setBoolean(L, "onTow", r.position.onTow != 0);
+    setInteger(L, "airspeed", (int)r.position.Airspeed);
+    setNumber(L, "altitude", r.position.Altitude);
+    setNumber(L, "latitude", r.position.Latitude);
+    setNumber(L, "longitude", r.position.Longitude);
+    setInteger(L, "resets", r.resets);
+
+    lua_createtable(L, 0, 5);
+    setInteger(L, "airspeed", r.failures.airspeed);
+    setInteger(L, "altimeter", r.failures.altimeter);
+    setInteger(L, "electrical", r.failures.electrical);
+    setInteger(L, "pitot", r.failures.pitot);
+    setInteger(L, "turnCoordinator", r.failures.turn_coordinator);
+    lua_setfield(L, -2, "failures");
+    return 1;
 }

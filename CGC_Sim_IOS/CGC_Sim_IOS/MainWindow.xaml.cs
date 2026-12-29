@@ -14,15 +14,16 @@ using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Forms;
 
-using LockheedMartin.Prepar3D.SimConnect;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Collections;
 using System.IO;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using System.Threading;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using Newtonsoft.Json.Linq;
 
 namespace CGC_Sim_IOS
 {
@@ -83,27 +84,27 @@ namespace CGC_Sim_IOS
         private int rewindCount = 1;
         private bool rewindActive = false;
 
+        // P3DControl is asked for the status regularly. Changes in it stand in for P3D's notifications.
+        private static readonly TimeSpan POLL_INTERVAL = TimeSpan.FromSeconds(1.0 / 6);
+        private static readonly TimeSpan SLOW_REPLY = TimeSpan.FromSeconds(2);
+        private readonly DispatcherTimer pollTimer = new DispatcherTimer();
+        private readonly Stopwatch pollTime = new Stopwatch();
+        private bool polling = false;       // waiting for a reply
+        private bool connected = false;     // P3DControl gave its status when last asked
+        private bool hasConnected = false;  // and has done since P3D started
+        private SimStatus status = null;    // the last one, or null if there hasn't been one
+
         private int throttleSetting = 0;
 
         private bool trafficTabInit = false;
         private string lastTabName = "";
 
-        private bool statusOnGround = true;
-        private bool statusTugConnected = false;
-
-        private float currentLatitude = 0.0f;
-        private float currentLongitude = 0.0f;
-        private float currentAirspeed = 0.0f;
-        private float currentAltitude = 0.0f;
         private float fieldHeight = 0.0f;
 
         private Thread closeWinchXDialog = null;
 
         private List<Scenario> Scenarios = new List<Scenario>();
-        private List<String> Scenario_Airfields = new List<String>();
-        private List<Scenario> Scenarios_For_Airfield = new List<Scenario>();
-        private string defaultScenario = "";
-        private string defaultAirfield = "";
+        private bool loadingLists = false;
         private string selectedAirfield = "";   // reflects the currently selected airfield on the scenarios tab
         private string activeAirfield = "";     // the airfield / runway for the currently loaded scenario - used to filter up by IGC traffic files
 
@@ -115,6 +116,7 @@ namespace CGC_Sim_IOS
         private List<WeatherTurbulance> weatherTurbulances = new List<WeatherTurbulance>();
 
         private bool updatingWeatherControls = false;
+        private int windVersion = 0;    // changes when the wind is asked for or altered, so that late replies can be ignored
 
 
         Process procKeyboard = null;
@@ -122,39 +124,25 @@ namespace CGC_Sim_IOS
 
 
         private Scenario selectedScenario = null;
-        private bool connectionReady = false;   // connected to P3D and set up
-        private bool connecting = false;
         private bool closed = false;
 
         private bool simPausedOnStartingSlew = false;
-        private bool simSlewing = false;
+
+        // The status takes a moment to catch up with slew being turned on or off, so until it has
+        // use what was asked for.
+        private bool requestedSlew = false;
+        private DateTime requestedSlewUntil = DateTime.MinValue;
 
         private List<String> Traffic_Aircraft = new List<String>();
         private string traffic_Aircraft = "";
 
-
-        const uint SIMCONNECT_OBJECT_ID_USER = 0;           // proxy value for User vehicle ObjectID
-        const uint DATA = 0;
 
         const int SW_SHOWMINNOACTIVE = 7;
 
         private IgcManager igcManager = new IgcManager();
         private LuaScriptManager luaScriptManager = new LuaScriptManager();
 
-        // null unless connected to P3D. See ConnectToP3D.
-        public SimConnect SimConnection
-        {
-            get
-            {
-                return connectionReady ? sim.SimConnection : null;
-            }
-        }
-
-        private IntPtr handle;
-        private HwndSource handleSource;
-
-        // User-defined win32 event
-        const int WM_USER_SIMCONNECT = 0x0402;
+        private bool activated = false;
         TextBoxOutputter outputter;
 
         // Register WPF window
@@ -206,6 +194,9 @@ namespace CGC_Sim_IOS
             comboWindTurbulance.ItemsSource = weatherTurbulances;
             comboWindTurbulance.DisplayMemberPath = "Description";
             comboWindTurbulance.SelectedValuePath = "MetarLetter";
+            comboAerotows.ItemsSource = luaScriptManager.AerotowScriptFiles;
+            comboAerotows.DisplayMemberPath = "Description";
+            comboAerotows.SelectedValuePath = "FileName";
             Button_Session.Visibility = Visibility.Hidden;
             sessionPayingAccountCombo.Visibility = Visibility.Hidden;
 
@@ -219,14 +210,18 @@ namespace CGC_Sim_IOS
         private void Window_Closed(object sender, EventArgs e)
         {
             closed = true;
-            CloseSimConnection();
-            if (handleSource != null)
-            {
-                handleSource.RemoveHook(HandleSimConnectEvents);
-            }
+            pollTimer.Stop();
 #if (DEBUG)
 #else
-            sim.KillP3D();
+            // Run separately, as this thread has to wait for it: the program ends when this returns.
+            try
+            {
+                Task.Run(() => sim.CloseP3D(simRest)).Wait(TimeSpan.FromSeconds(20));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Unable to close P3D: " + ex.Message);    // shutting down will
+            }
 
             var psi = new ProcessStartInfo("shutdown", "/s /t 30");
             psi.CreateNoWindow = true;
@@ -295,32 +290,35 @@ namespace CGC_Sim_IOS
 
         #endregion
 
-        // Starts P3D if it isn't running, then connects to it.
-        private async Task LaunchP3D()
+        // Starts P3D if it isn't running. P3D starts P3DControl, and PollP3DControl then connects to it.
+        private void LaunchP3D()
         {
-            if (Process.GetProcessesByName("Prepar3D").Length == 0)
+            if (Simulator.IsP3DRunning)
             {
-                CloseSimConnection();   // in case P3D went without telling us
-                try
-                {
-                    sim.StartP3D(defaultScenario);
-                }
-                catch (Exception ex)
-                {
-                    // Carry on, as P3D can still be started by hand.
-                    Console.WriteLine("Unable to start " + StationSettings.P3DProgram + ": " + ex.Message);
-                }
-
-                if (closeWinchXDialog == null)
-                {
-                    closeWinchXDialog = StartHelper(closeWinchXDialogTask, null);
-                }
-                StartHelper(minimiseTask, "P3DControl");
-                StartHelper(minimiseTask, "P3DInstruments");
-                StartHelper(minimiseTask, "P3DToPDA");
+                Console.WriteLine("P3D is already running");
+                return;
             }
 
-            await ConnectToP3D();
+            string scenario = StationSettings.DefaultScenario;
+            Console.WriteLine(scenario == "" ? "Starting P3D. There's no DefaultScenario in the station's settings." : "Starting P3D with " + scenario);
+            try
+            {
+                sim.StartP3D(scenario);
+                activeAirfield = Scenario.AirfieldOf(scenario);
+            }
+            catch (Exception ex)
+            {
+                // Carry on, as P3D can still be started by hand.
+                Console.WriteLine("Unable to start " + StationSettings.P3DProgram + ": " + ex.Message);
+            }
+
+            if (closeWinchXDialog == null)
+            {
+                closeWinchXDialog = StartHelper(closeWinchXDialogTask, null);
+            }
+            StartHelper(minimiseTask, "P3DControl");
+            StartHelper(minimiseTask, "P3DInstruments");
+            StartHelper(minimiseTask, "P3DToPDA");
         }
 
         // Background threads end with the program.
@@ -332,360 +330,137 @@ namespace CGC_Sim_IOS
             return thread;
         }
 
-        // Keeps trying until P3D answers. The window can be used in the meantime.
-        private async Task ConnectToP3D()
+        // Sends an event to the user's aircraft, through P3DControl. The event must be in P3DControl's list
+        // (P3DEventCommand.cpp). Does nothing if P3DControl isn't answering. Returns whether it was sent.
+        private Task<bool> SendEvent(string simEvent)
         {
-            if (connecting || connectionReady) return;
-            connecting = true;
+            if (!connected)
+            {
+                Console.WriteLine("Not connected to P3DControl, so can't send " + simEvent);
+                return Task.FromResult(false);
+            }
+            return simRest.CMD_Event(simEvent);
+        }
+
+        #region Status
+
+        private void PollTimer_Tick(object sender, EventArgs e)
+        {
+            // Only one request at a time, so that they can't pile up if P3DControl stops answering.
+            if (!polling)
+            {
+                PollP3DControl();
+            }
+            else if (connected && pollTime.Elapsed > SLOW_REPLY)
+            {
+                textConnection.Text = "P3DControl is slow to answer.";
+            }
+
+            if (TabWinch.IsSelected)
+            {
+                winchPanel.Refresh();
+            }
+        }
+
+        private async void PollP3DControl()
+        {
+            polling = true;
+            pollTime.Restart();
             try
             {
-                Console.WriteLine("Waiting for Simulator Connection");
-                while (!connectionReady && !closed)
+                SimStatus latest = await simRest.CMD_Sim_Status();
+                if (closed) return;
+                if (latest != null)
                 {
-                    bool accepting = await Task.Run(() => Simulator.IsAcceptingConnections());
-                    if (accepting && !closed && sim.OpenSimConnection(handle))
-                    {
-                        AddSimConnectionHandlers();
-                        await Task.Delay(1000);
-                        // P3D may have quit, or the window closed, during the delay.
-                        if (sim.SimConnection != null && !closed)
-                        {
-                            InitSimConnectionEvents();
-                            connectionReady = true;
-                        }
-                    }
-                    else
-                    {
-                        await Task.Delay(1000);
-                    }
+                    ShowStatus(latest);
+                }
+                else
+                {
+                    ShowNoStatus();
                 }
             }
             catch (Exception ex)
             {
-                // Something more than P3D not being ready, such as a missing SimConnect library.
-                Console.WriteLine("Unable to connect to P3D: " + ex.Message);
+                Console.WriteLine("Problem showing the status: " + ex.Message);
             }
             finally
             {
-                connecting = false;
-            }
-
-            if (connectionReady)
-            {
-                await ShowTab(tabControl.SelectedItem as TabItem);
+                polling = false;
             }
         }
 
-        // Sends an event to the user's aircraft. Does nothing if not connected to P3D.
-        private void SendEvent(EVENTS simEvent)
+        private void ShowStatus(SimStatus latest)
         {
-            if (SimConnection == null)
+            SimStatus last = status;
+            bool wasConnected = connected;
+            status = latest;
+            connected = true;
+            hasConnected = true;
+            textConnection.Text = "";
+
+            if (last == null || latest.Running != last.Running)
             {
-                Console.WriteLine("Not connected to P3D, so can't send " + simEvent);
-                return;
+                Console.WriteLine(latest.Running ? "Sim running" : "Sim stopped");
             }
-            SimConnection.TransmitClientEvent(SIMCONNECT_OBJECT_ID_USER, simEvent, DATA, GROUP_IDS.GROUP_1, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
-        }
-
-        #region P3D Events
-
-        private IntPtr HandleSimConnectEvents(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam, ref bool isHandled)
-        {
-            isHandled = false;
-
-            switch (message)
+            if (last == null || latest.Paused != last.Paused)
             {
-                case WM_USER_SIMCONNECT:
-                    {
-                        if (sim.SimConnection != null)
-                        {
-                            sim.SimConnection.ReceiveMessage();
-                            isHandled = true;
-                        }
-                    }
-                    break;
-
-                default:
-                    break;
+                Console.WriteLine(latest.Paused ? "Sim Paused" : "Sim Un-Paused");
+                Button_Pause.Content = latest.Paused ? "Run" : "Pause";
+                RewindConfigure(latest.Paused);
+            }
+            if (last != null && latest.Crashed && !last.Crashed)
+            {
+                Console.WriteLine("Crashed");
+            }
+            if (last != null && latest.Resets != last.Resets)
+            {
+                Console.WriteLine("Reset");
+                ClearFailures();
+                Label_Rewind.Content = "";
+                SetFieldHeight();
             }
 
-            return IntPtr.Zero;
-        }
-
-
-        // These must be added before any messages are read, or P3D's first ones would be missed.
-        private void AddSimConnectionHandlers()
-        {
-            sim.SimConnection.OnRecvOpen += new SimConnect.RecvOpenEventHandler(SimCon_OnRecvOpen);
-            sim.SimConnection.OnRecvQuit += new SimConnect.RecvQuitEventHandler(SimCon_OnRecvQuit);
-            sim.SimConnection.OnRecvException += new SimConnect.RecvExceptionEventHandler(SimCon_OnRecvException);
-            sim.SimConnection.OnRecvEvent += new SimConnect.RecvEventEventHandler(SimCon_OnRecvEvent);
-            sim.SimConnection.OnRecvWeatherObservation += new SimConnect.RecvWeatherObservationEventHandler(SimCon_OnRevWeatherObservation);
-            sim.SimConnection.OnRecvSimobjectDataBytype += new SimConnect.RecvSimobjectDataBytypeEventHandler(SimCon_OnRecvSimobjectDataBytype);
-        }
-
-        // Set up the events and data that we want from P3D, and the events we send.
-        private void InitSimConnectionEvents()
-        {
-            try
+            if (latest.OnGround)
             {
-                if (sim.SimConnection != null)
-                {
-                    // events this program sends 
-                    sim.SimConnection.SetNotificationGroupPriority(GROUP_IDS.GROUP_1, SimConnect.SIMCONNECT_GROUP_PRIORITY_HIGHEST);
-
-                    // catch a simobject data request 
-                    // Subscribe to system events 
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.ONESEC, "6Hz");
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.FOURSECS, "4sec");
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTART, "SimStart");
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.SIMSTOP, "SimStop");
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.PAUSE, "Pause");
-                    sim.SimConnection.SubscribeToSystemEvent(EVENTS.CRASH_RESET, "CrashReset");
-
-                    // Initially turn the events off 
-                    sim.SimConnection.SetSystemEventState(EVENTS.ONESEC, SIMCONNECT_STATE.ON);
-                    sim.SimConnection.SetSystemEventState(EVENTS.FOURSECS, SIMCONNECT_STATE.ON);
-                    sim.SimConnection.SetSystemEventState(EVENTS.SIMSTART, SIMCONNECT_STATE.ON);
-                    sim.SimConnection.SetSystemEventState(EVENTS.SIMSTOP, SIMCONNECT_STATE.ON);
-
-                    // define a data structure
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "title", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Latitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Longitude", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Plane Altitude", "feet", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Number Of Engines", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Yaw String Angle", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "YAW STRING PCT EXTENDED", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-                    sim.SimConnection.AddToDataDefinition(DEFINITIONS.Struct1, "Turn coordinator ball", "radians", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SimConnect.SIMCONNECT_UNUSED);
-
-                    sim.SimConnection.RegisterDataDefineStruct<Struct1>(DEFINITIONS.Struct1);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.PAUSE_TOGGLE, "PAUSE_TOGGLE");
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW, "SLEW_TOGGLE");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW, false);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_FREEZE, "SLEW_FREEZE");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SLEW_FREEZE, false);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_LEFT, "SLEW_LEFT");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_RIGHT, "SLEW_RIGHT");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_PLUS, "SLEW_AHEAD_PLUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_AHEAD_MINUS, "SLEW_AHEAD_MINUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.AXIS_SLEW_AHEAD_SET, "AXIS_SLEW_AHEAD_SET");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_PLUS, "SLEW_HEADING_PLUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_HEADING_MINUS, "SLEW_HEADING_MINUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_PLUS, "SLEW_ALTIT_PLUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_MINUS, "SLEW_ALTIT_MINUS");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_SLOW, "SLEW_ALTIT_UP_SLOW");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_DN_SLOW, "SLEW_ALTIT_DN_SLOW");
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SLEW_ALTIT_UP_FAST, "SLEW_ALTIT_UP_FAST");
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_REQUEST, "TOW_PLANE_REQUEST");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_REQUEST, false);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.TOW_PLANE_RELEASE, "TOW_PLANE_RELEASE");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.TOW_PLANE_RELEASE, false);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_RESET, "SITUATION_RESET");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.SITUATION_RESET, false);
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.SITUATION_SAVE, "SITUATION_SAVE");
-
-                    sim.SimConnection.MapClientEventToSimEvent(EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, "FREEZE_LATITUDE_LONGITUDE_TOGGLE");
-                    sim.SimConnection.AddClientEventToNotificationGroup(GROUP_IDS.GROUP_1, EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE, false);
-
-                 }
+                fieldHeight = latest.Altitude;
             }
-            catch (Exception ex)
+            UpdateInstruments();
+            UpdateEngineControls();
+            UpdateFailureButtons();
+
+            if (!wasConnected)
             {
-                System.Console.WriteLine("Problem Initialising Events!\n\n{0}\n\n{1}",
-                                          ex.Message, ex.StackTrace);
+                Console.WriteLine("Connected to P3DControl");
+                LoadLists();
+                ShowTab(tabControl.SelectedItem as TabItem);
             }
         }
 
-        private void CloseSimConnection()
+        private void ShowNoStatus()
         {
-            connectionReady = false;
-            if (sim.SimConnection == null) return;
-            try
+            if (connected)
             {
-                // Unsubscribe from all the system events 
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.ONESEC);
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.FOURSECS);
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTART);
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.SIMSTOP);
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.PAUSE);
-                sim.SimConnection.UnsubscribeFromSystemEvent(EVENTS.CRASH_RESET);
+                Console.WriteLine(simRest.StatusProblem);
             }
-            catch (Exception ex)
+            connected = false;
+
+            bool running = Simulator.IsP3DRunning;
+            if (!running && hasConnected)
             {
-                System.Console.WriteLine("Problem closing the connection to P3D: " + ex.Message);
+                Console.WriteLine("Prepar3D has exited");
+                hasConnected = false;
             }
-            finally
+
+            if (hasConnected || simRest.OutOfDate)
             {
-                sim.CloseSimConnection();
+                textConnection.Text = simRest.StatusProblem + " Pause and most other buttons won't work.";
             }
-        }
-
-        void SimCon_OnRecvOpen(SimConnect sender, SIMCONNECT_RECV_OPEN data)
-        {
-            System.Console.WriteLine("Connected to Prepar3D");
-        }
-
-        // The case where the user closes Prepar3D 
-        void SimCon_OnRecvQuit(SimConnect sender, SIMCONNECT_RECV data)
-        {
-            System.Console.WriteLine("Prepar3D has exited");
-            CloseSimConnection();
-        }
-
-
-        void SimCon_OnRecvException(SimConnect sender, SIMCONNECT_RECV_EXCEPTION data)
-        {
-            System.Console.WriteLine("Exception received: " + data.dwException);
-        }
-
-        public async Task<dynamic> CheckPosition()
-        {
-            dynamic response = null;
-            try
+            else
             {
-                string[] cmd = { "position", "current" };
-                response = await simRest.RunCmdAsync(cmd);
-                Newtonsoft.Json.Linq.JObject jRep = response;
-                if (jRep.Count > 0)
-                {
-                    string val1 = (string)jRep["status"];
-                    statusOnGround = (1 == (int) jRep["current"]["on_ground"]);
-                    currentLatitude = (float) jRep["current"]["latitude"];
-                    currentLongitude = (float) jRep["current"]["longitude"];
-                    currentAirspeed = (float)jRep["current"]["airspeed"];
-                    currentAltitude = (float)jRep["current"]["altitude"];
-                    statusTugConnected = (1 == (int)jRep["current"]["on_tow"]);
-                    if (statusOnGround)
-                    {
-                        fieldHeight = currentAltitude;
-                    }
-                }
+                textConnection.Text = running ? "Waiting for P3DControl, which starts with P3D." : "Waiting for P3D";
             }
-            catch (Exception ex)
-            {
-            }
-            return response;
-        }
-  
-
-
-        public async void SimCon_OnRecvEvent(SimConnect sender, SIMCONNECT_RECV_EVENT recEvent)
-        {
-            switch (recEvent.uEventID)
-            {
-                case (uint)EVENTS.SIMSTART:
-                    System.Console.WriteLine("Sim running");
-                    SimConnection.RequestDataOnSimObjectType(DataRequestID.Aircraft_Data, DEFINITIONS.Struct1, 0, SIMCONNECT_SIMOBJECT_TYPE.USER);
-                    break;
-
-                case (uint)EVENTS.SIMSTOP:
-                    System.Console.WriteLine("Sim stopped");
-                    break;
-
-                case (uint)EVENTS.ONESEC:
-                    // Check current aircraft position
-                    SimConnection.RequestDataOnSimObjectType(DataRequestID.Aircraft_Data, DEFINITIONS.Struct1, 0, SIMCONNECT_SIMOBJECT_TYPE.USER);
-                    CheckPosition();
-                    UpdateInstruments();
-                    UpdateEngineControls();
-                    UpdateFailureButtons();
-                    if (TabWinch.IsSelected)
-                    {
-                        winchPanel.Refresh();
-                    }
-                     break;
-                case (uint)EVENTS.FOURSECS:
-                    //SimConnection.RequestDataOnSimObject(DataRequestID.Aircraft_Data, DEFINITIONS.Struct1, 0, SIMCONNECT_PERIOD.SIM_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
-                    //UpdateFailureButtons();
-                    break;
-                case (uint)EVENTS.SITUATION_RESET:
-                    System.Console.WriteLine("Situation reset");
-                    ClearFailures();
-                    Label_Rewind.Content = "";
-                    SetFieldHeight();
-                    break;
-                case (uint)EVENTS.CRASH_RESET:
-                    System.Console.WriteLine("Crash reset");
-                    ClearFailures();
-                    SetFieldHeight();
-                    break;
-                case (uint)EVENTS.TOW_PLANE_RELEASE:
-                    System.Console.WriteLine("Tow plane release");
-                    break;
-                case (uint)EVENTS.TOW_PLANE_REQUEST:
-                    System.Console.WriteLine("Tow plane request");
-                    break;
-                case (uint)EVENTS.SLEW:
-                    System.Console.WriteLine("Slew toggle");
-                    break;
-                case (uint)EVENTS.SLEW_FREEZE:
-                    System.Console.WriteLine("Slew freeze");
-                    break;
-                case (uint)EVENTS.PAUSE:
-                    if (recEvent.dwData == 1)
-                    {
-                        Button_Pause.Content = "Run";
-                        sim.IsPaused = true;
-                        System.Console.WriteLine("Sim Paused");
-                    }
-                    else
-                    {
-                        Button_Pause.Content = "Pause";
-                        sim.IsPaused = false;
-                        System.Console.WriteLine("Sim Un-Paused");
-                    }
-                    RewindConfigure(sim.IsPaused);
-                    break;
-
-            }
-        }
-
-
-        void SimCon_OnRecvSimobjectDataBytype(SimConnect sender, SIMCONNECT_RECV_SIMOBJECT_DATA_BYTYPE data)
-        {
-
-            switch ((DataRequestID)data.dwRequestID)
-            {
-                case DataRequestID.Weather_Data:
-                    break;
-                case DataRequestID.Location_Data:
-                    break;
-                case DataRequestID.Aircraft_Data:
-                    Struct1 s1 = (Struct1)data.dwData[0];
-
-                    //Debug.WriteLine("title: " + s1.title);
-                    //Debug.WriteLine("Lat:   " + s1.latitude);
-                    //Debug.WriteLine("Lon:   " + s1.longitude);
-                    //Debug.WriteLine("Alt:   " + s1.altitude);
-                    //Debug.WriteLine("Number of Engines: " + s1.engines);
-                    //Debug.WriteLine("Turn coordinator ball: " + s1.turnCoardinator + " Yaw Angle: " + (Math.Sign(s1.yawAngle)*(Math.Abs(s1.yawAngle)-Math.PI)) + " Yaw Angle: " + (s1.yawAngle)/ Math.Abs(s1.yawAngle) * (Math.Abs(s1.yawAngle) - Math.PI));
-                    //Debug.WriteLine("Yaw String: " + s1.yawString);
-                    sim.Engines = (int)s1.engines;
-                    break;
-
-                 default:
-                    System.Console.WriteLine("Unknown request ID: " + data.dwRequestID);
-                    break;
-            }
-        }
-
-        void SimCon_OnRevWeatherObservation(SimConnect sender, SIMCONNECT_RECV_WEATHER_OBSERVATION data)
-        {
-            System.Console.WriteLine("Weather Data: " + data.szMetar);
-            sim.CurrentMetar.MetarString = data.szMetar;
-            UpdateWeatherControls(sim.CurrentMetar);
-            Button_Set_Weather.IsEnabled = false;
-            System.Console.WriteLine("Set Weather Data: " + data.szMetar);
-            System.Console.WriteLine("Get Weather Data: " + sim.CurrentMetar.MetarString);
+            textAirspeed.Text = "-";
+            textAltitude.Text = "-";
         }
 
         #endregion
@@ -695,30 +470,9 @@ namespace CGC_Sim_IOS
             LaunchP3D();
         }
 
-        private void Button_Kill_PSD_Click(object sender, RoutedEventArgs e)
+        private async void Button_Kill_PSD_Click(object sender, RoutedEventArgs e)
         {
-            CloseSimConnection();
-            sim.KillP3D();
-        }
-
-        private void Button_Click_1(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (SimConnection != null)
-                {
-                    // Sending the title of the Vehicle 
-                    SimConnection.ChangeVehicle("Mooney Bravo Retro");
-                }
-
-            }
-            catch (Exception ex)
-            {
-                // We were unable to connect so let the user know why. 
-                System.Console.WriteLine("Sim Connect unable to connect to Prepar3D!\n\n{0}\n\n{1}",
-                                         ex.Message, ex.StackTrace);
-            }
-
+            await sim.CloseP3D(simRest);
         }
 
         private void Button_Engine_Start_Click(object sender, RoutedEventArgs e)
@@ -734,8 +488,7 @@ namespace CGC_Sim_IOS
 
         private void UpdateInstruments()
         {
-            //Debug.WriteLine("Airspeed" + currentAirspeed +  ": Altitude" + currentAltitude);
-            textAirspeed.Text = ((int)currentAirspeed).ToString();
+            textAirspeed.Text = ((int)status.Airspeed).ToString();
             if (fieldHeight == 0)
             {
                 textBlock2.Text = "Altitude QNH";
@@ -744,30 +497,25 @@ namespace CGC_Sim_IOS
             {
                 textBlock2.Text = "Altitude QFE";
             }
-            textAltitude.Text = ((int)currentAltitude - (int)fieldHeight).ToString();
+            textAltitude.Text = ((int)status.Altitude - (int)fieldHeight).ToString();
        }
 
         #region scenarios
 
         private void ComboAirfields_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            selectedAirfield = e.AddedItems[0].ToString();
-            Scenarios_For_Airfield.Clear();
-            foreach (Scenario entry in Scenarios)
-            {
-                if (entry.FileName.Contains(selectedAirfield))
-                {
-                    Scenarios_For_Airfield.Add(entry);
-                }
-            }
+            ShowScenariosForAirfield();
+        }
 
+        private void ShowScenariosForAirfield()
+        {
+            selectedAirfield = comboAirfields.SelectedItem as string ?? "";
             listScenariosForAirField.Items.Clear();
-
-            foreach (Scenario obj in Scenarios_For_Airfield)
+            foreach (Scenario scenario in Scenarios.Where(s => s.Airfield == selectedAirfield))
             {
                 ListBoxItem itm = new ListBoxItem();
-                itm.Content = obj.Title + " : " + obj.Description;
-                itm.Tag = obj;
+                itm.Content = scenario.Text;
+                itm.Tag = scenario;
                 listScenariosForAirField.Items.Add(itm);
             }
         }
@@ -783,84 +531,84 @@ namespace CGC_Sim_IOS
                 selectedScenario = null;
         }
 
-        private void Button_Load_Scenario_Click(object sender, RoutedEventArgs e)
+        private async void Button_Load_Scenario_Click(object sender, RoutedEventArgs e)
         {
             if (selectedScenario != null)
             {
-                String scenarioFileName = selectedScenario.FileName;
-                if (SimConnection != null)
+                // P3D looks in its documents folder, which is where the list came from.
+                string scenarioFileName = selectedScenario.FileName;
+                string airfield = selectedAirfield;  // could change while waiting for the reply
+                if (connected)
                 {
                     simRest.CMD_Position_Clear_History();
-                    SimConnection.FlightLoad(scenarioFileName);
-                    ClearFailures();
-                    activeAirfield = selectedAirfield;
-                    SetFieldHeight();
+                    if (await simRest.CMD_Scenario_Load(scenarioFileName))
+                    {
+                        ClearFailures();
+                        activeAirfield = airfield;
+                        SetFieldHeight();
+                    }
                 }
             }
         }
 
-        private void BuildScenarioLists()
+        // Gets the scenarios and scripts from P3DControl. Keeps trying while it's connected.
+        private async void LoadLists()
         {
+            if (loadingLists) return;
+            loadingLists = true;
             try
             {
-                string path = StationSettings.P3DDocuments;
-                string[] fileArray = Directory.GetFiles(@path, "*.fxml");
-                foreach (string fileName in fileArray)
+                while (connected && !closed)
                 {
-                    Console.WriteLine(fileName);
-                }
-
-                // Parse file names rejecting any that don't start with "IOS_"
-                Scenarios.Clear();
-                Scenario_Airfields.Clear();
-                defaultScenario = "";
-                defaultAirfield = "";
-
-                foreach (string fileName in fileArray)
-                {
-                    string strScenario = System.IO.Path.GetFileName(fileName);
-                    if (strScenario.StartsWith("IOS_"))
+                    JArray scenarios = await simRest.CMD_List("scenario", Scenario.PREFIX);
+                    JArray scripts = await simRest.CMD_List("script", "IOS_");
+                    if (scenarios != null && scripts != null)
                     {
-                        Scenario scenario = new Scenario(fileName);
-                        Scenarios.Add(scenario);
-
-                        char[] delimiterChars = { '_' };
-
-                        string[] words = strScenario.Split(delimiterChars);
-
-                        string airfield = words[1];
-                        bool bAlreadyInList = false;
-                        foreach (var entry in Scenario_Airfields)
-                        {
-                            if (entry == airfield)
-                            {
-                                bAlreadyInList = true;
-                            }
-                        }
-                        if (bAlreadyInList == false)
-                        {
-                            Scenario_Airfields.Add(airfield);
-                        }
-
-                        if (strScenario.Contains("_DEFAULT_"))
-                        {
-                            defaultScenario = strScenario;
-                            defaultAirfield = airfield;
-                            selectedAirfield = defaultAirfield;
-                        }
-
+                        ShowScenarios(scenarios.Select(entry => new Scenario(entry)).Where(s => s.Airfield != "").ToList());
+                        ShowScripts(scripts);
+                        return;
                     }
+                    await Task.Delay(5000);
                 }
-                comboAirfields.ItemsSource = Scenario_Airfields;
-                comboAirfields.SelectedItem = defaultAirfield;
-                activeAirfield = defaultAirfield;
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Unable to list the scenarios: " + ex.Message);
+                Console.WriteLine("Unable to list the scenarios and scripts: " + ex.Message);
+            }
+            finally
+            {
+                loadingLists = false;
             }
         }
 
+        private void ShowScenarios(List<Scenario> latest)
+        {
+            // After reconnecting they're usually the same, so leave the instructor's choice alone.
+            Func<Scenario, string> all = s => s.FileName + s.Text;
+            if (latest.Select(all).SequenceEqual(Scenarios.Select(all))) return;
+
+            Scenarios = latest;
+            string airfield = selectedAirfield;
+            List<string> airfields = Scenarios.Select(s => s.Airfield).Distinct().ToList();
+            comboAirfields.ItemsSource = airfields;
+            if (!airfields.Contains(airfield))
+            {
+                airfield = Scenario.AirfieldOf(StationSettings.DefaultScenario);
+            }
+            comboAirfields.SelectedItem = airfield;     // nothing if it isn't there
+            ShowScenariosForAirfield();                 // in case the airfield is the same, but not its scenarios
+        }
+
+        private void ShowScripts(JArray scripts)
+        {
+            string selected = comboAerotows.SelectedValue as string;
+            luaScriptManager.BuildScriptList(scripts);
+            comboAerotows.SelectedValue = selected;
+            if (comboAerotows.SelectedIndex == -1)
+            {
+                comboAerotows.SelectedIndex = 0;
+            }
+        }
 
         #endregion
         
@@ -868,12 +616,12 @@ namespace CGC_Sim_IOS
 
         private void Button_Request_Aerotow_Click(object sender, RoutedEventArgs e)
         {
-            if (!statusTugConnected)
+            if (status == null || !status.OnTow)
             {
                 simRest.CMD_Position_Clear_History();
                 if (comboAerotows.SelectedIndex == -1)
                 {
-                    SendEvent(EVENTS.TOW_PLANE_REQUEST);
+                    SendEvent("TOW_PLANE_REQUEST");
                 }
                 else
                 {
@@ -892,16 +640,16 @@ namespace CGC_Sim_IOS
 
         public void UpdateEngineControls()
         {
-            Button_Engine_Start.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Engine_Stop.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Slider_Throttle.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Engine_Stop.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Throttle_Min.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Throttle_Decrease.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Throttle_Increase.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
-            Button_Throttle_Max.Visibility = (sim.Engines > 0) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
+            Visibility visibility = status.Engines > 0 ? Visibility.Visible : Visibility.Hidden;
+            Button_Engine_Start.Visibility = visibility;
+            Button_Engine_Stop.Visibility = visibility;
+            Slider_Throttle.Visibility = visibility;
+            Button_Throttle_Min.Visibility = visibility;
+            Button_Throttle_Decrease.Visibility = visibility;
+            Button_Throttle_Increase.Visibility = visibility;
+            Button_Throttle_Max.Visibility = visibility;
 
-            if (statusTugConnected /* && !statusOnGround*/)
+            if (status.OnTow)
                 Button_Request_Aerotow.Content = "Waggle tugs wings";
             else
                 Button_Request_Aerotow.Content = "Request Aerotow";
@@ -942,10 +690,28 @@ namespace CGC_Sim_IOS
 
         #region weather
 
-        private void Button_Weather_Test_Click(object sender, RoutedEventArgs e)
+        // Shows the wind at the glider. Keeps trying while the weather tab is showing.
+        private async Task RequestWeather()
         {
-            if (SimConnection != null)
-                sim.WeatherRequest(currentLatitude, currentLongitude);
+            int version = ++windVersion;
+            Button_Set_Weather.IsEnabled = false;
+            bool reported = false;
+            while (connected && !closed && TabWeather.IsSelected && version == windVersion)
+            {
+                SurfaceWind wind = await simRest.CMD_Weather_Here();
+                if (version != windVersion) return;     // the instructor has already changed it
+                if (wind != null)
+                {
+                    UpdateWeatherControls(wind);
+                    return;
+                }
+                if (!reported)
+                {
+                    Console.WriteLine("Unable to get the wind yet");
+                    reported = true;
+                }
+                await Task.Delay(2000);
+            }
         }
 
         private void Window_Initialized(object sender, EventArgs e)
@@ -955,21 +721,17 @@ namespace CGC_Sim_IOS
         private void Window_Activated(object sender, EventArgs e)
         {
             // Called when window actual exists
-            if (handle == IntPtr.Zero)
+            if (!activated)
             {
-                handle = new WindowInteropHelper(this).Handle; // Get handle of main WPF Window
-                handleSource = HwndSource.FromHwnd(handle); // Get source of handle in order to add event handlers to it
-                handleSource.AddHook(HandleSimConnectEvents);
-                BuildScenarioLists();
-                luaScriptManager.BuildScriptList();
-                comboAerotows.ItemsSource = luaScriptManager.AerotowScriptFiles;
-                comboAerotows.DisplayMemberPath = "Description";
-                comboAerotows.SelectedValuePath = "FileName";
-                comboAerotows.SelectedIndex = 0;
-
+                activated = true;
+                activeAirfield = Scenario.AirfieldOf(StationSettings.DefaultScenario);  // P3D may already be running
                 Slider_Throttle.Minimum = 0;
                 Slider_Throttle.Maximum = 16383;
                 Slider_Throttle.Value = 0;
+
+                pollTimer.Interval = POLL_INTERVAL;
+                pollTimer.Tick += PollTimer_Tick;
+                pollTimer.Start();
 
                 LaunchP3D();
             }
@@ -1013,69 +775,66 @@ namespace CGC_Sim_IOS
         }
 
 
-        private void Button_Set_Weather_Click(object sender, RoutedEventArgs e)
+        private async void Button_Set_Weather_Click(object sender, RoutedEventArgs e)
         {
-            sim.WeatherSetWind();
+            if (!connected) return;
+            int version = ++windVersion;
             Button_Set_Weather.IsEnabled = false;
-
+            bool accepted = await simRest.CMD_Weather_Set_Wind((int)sldWind_0_Dir.Value, (int)sldWind_0_Spd.Value,
+                (int)sldWind_0_Gst.Value, (string)comboWindTurbulance.SelectedValue);
+            if (!accepted && version == windVersion)
+            {
+                Button_Set_Weather.IsEnabled = true;    // so that it can be tried again
+            }
         }
 
-
-        private void UpdateWeatherControls(Metar metar)
+        private void UpdateWeatherControls(SurfaceWind wind)
         {
             updatingWeatherControls = true;
-            sldWind_0_Dir.Value = metar.SurfaceWindDirection;
-            sldWind_0_Spd.Value = metar.SurfaceWindSpeed;
-            int gusts = metar.SurfaceWindGust;
-            if (gusts == 0)
-                gusts = metar.SurfaceWindSpeed;
-            sldWind_0_Gst.Value = gusts;
-            comboWindTurbulance.SelectedValue = metar.SurfaceWindTurbulance;
-            Button_Set_Weather.IsEnabled = true;
+            sldWind_0_Dir.Value = wind.Direction;
+            sldWind_0_Spd.Value = wind.Speed;
+            sldWind_0_Gst.Value = Math.Max(wind.Gust, wind.Speed);
+            comboWindTurbulance.SelectedValue = wind.Turbulence;
             updatingWeatherControls = false;
         }
 
-        private void SldWind_0_Spd_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        // The instructor has changed one of the controls.
+        private void WindAltered()
         {
             if (!updatingWeatherControls)
             {
-                sim.CurrentMetar.SurfaceWindSpeed = (int)e.NewValue;
+                ++windVersion;
                 Button_Set_Weather.IsEnabled = true;
-                // Adjust wind slider if necessary
-                if (sim.CurrentMetar.SurfaceWindSpeed > sim.CurrentMetar.SurfaceWindGust)
-                {
-                    sim.CurrentMetar.SurfaceWindGust = sim.CurrentMetar.SurfaceWindSpeed;
-                    sldWind_0_Gst.Value = sim.CurrentMetar.SurfaceWindGust;
-                }
+            }
+        }
+
+        // The gusts can't be less than the speed, so each slider moves the other if necessary.
+        private void SldWind_0_Spd_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            WindAltered();
+            if (!updatingWeatherControls && sldWind_0_Gst.Value < e.NewValue)
+            {
+                sldWind_0_Gst.Value = e.NewValue;
             }
         }
 
         private void SldWind_0_Gst_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (!updatingWeatherControls)
+            WindAltered();
+            if (!updatingWeatherControls && sldWind_0_Spd.Value > e.NewValue)
             {
-                sim.CurrentMetar.SurfaceWindGust = (int)e.NewValue;
-                Button_Set_Weather.IsEnabled = true;
-                // Adjust wind slider if necessary
-                if (sim.CurrentMetar.SurfaceWindGust < sim.CurrentMetar.SurfaceWindSpeed)
-                {
-                    sim.CurrentMetar.SurfaceWindSpeed = sim.CurrentMetar.SurfaceWindGust;
-                    sldWind_0_Spd.Value = sim.CurrentMetar.SurfaceWindSpeed;
-                }
+                sldWind_0_Spd.Value = e.NewValue;
             }
         }
 
         private void SldWind_0_Dir_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            sim.CurrentMetar.SurfaceWindDirection = (int)e.NewValue;
-            Button_Set_Weather.IsEnabled = true;
+            WindAltered();
         }
 
         private void ComboWindTurbulance_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            WeatherTurbulance item = (WeatherTurbulance)(e.AddedItems[0]);
-            sim.CurrentMetar.SurfaceWindTurbulance = item.MetarLetter;
-            Button_Set_Weather.IsEnabled = true;
+            WindAltered();
         }
 
         #endregion
@@ -1092,28 +851,25 @@ namespace CGC_Sim_IOS
             }
         }
 
-        // Gets what a tab shows. Called when it's selected, and when P3D connects.
+        // Gets what a tab shows. Called when it's selected, and when P3DControl starts answering.
         private async Task ShowTab(TabItem item)
         {
             if (item != null)
             {
                 if (item.Name == "TabWeather")
                 {
-                    if (SimConnection != null)
-                    {
-                        sim.WeatherRequest(currentLatitude, currentLongitude);
-                    }
+                    await RequestWeather();
                 }
                 else if (item.Name == "TabTraffic")
                 {
-                    if (SimConnection != null)
+                    if (connected)
                     {
                         InitialiseTrafficTab();
                     }
                 }
                 else if (item.Name == "TabRecordedTraffic")
                 {
-                    if (SimConnection != null)
+                    if (connected)
                     {
                         await igcManager.BuildIGCTrafficList(simRest, activeAirfield);
                         listIGCTraffic.ItemsSource = igcManager.IGCFiles;
@@ -1121,82 +877,93 @@ namespace CGC_Sim_IOS
                         listIGCTraffic.SelectedValuePath = "FileName";
                     }
                 }
-                else if (item.Name == "TabTools")
-                {
-                    if (SimConnection != null)
-                    {
-                    }
-                }
             }
         }
 
         #region slewing
 
-        private void Button_Pause_Click(object sender, RoutedEventArgs e)
+        private bool IsPaused
         {
-            if (sim.IsPaused == true && rewindCount != 1)
-            {
-                simRest.CMD_Position_Set(rewindCount);
-            }
-           SendEvent(EVENTS.PAUSE_TOGGLE);
+            get { return status != null && status.Paused; }
         }
 
-        public void SlewStart()
+        private bool IsSlewing
         {
-            if (SimConnection == null) return;
-            if (!simPausedOnStartingSlew && sim.IsPaused)
+            get { return DateTime.UtcNow < requestedSlewUntil ? requestedSlew : status != null && status.Slewing; }
+        }
+
+        private void RequestedSlew(bool on)
+        {
+            requestedSlew = on;
+            requestedSlewUntil = DateTime.UtcNow.AddSeconds(1);
+        }
+
+        private void Button_Pause_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsPaused && rewindCount != 1)
             {
-                simPausedOnStartingSlew = sim.IsPaused;
-                SendEvent(EVENTS.PAUSE_TOGGLE);
+                simRest.CMD_Position_Set(rewindCount);  // also unpauses
             }
-            if (!simSlewing)
+            else
             {
-                SendEvent(EVENTS.SLEW);
-                simSlewing = true;
+                SendEvent(IsPaused ? "PAUSE_OFF" : "PAUSE_ON");
+            }
+        }
+
+        public async void SlewStart()
+        {
+            if (!connected) return;
+            if (!simPausedOnStartingSlew && IsPaused)
+            {
+                simPausedOnStartingSlew = true;
+                SendEvent("PAUSE_OFF");
+            }
+            if (!IsSlewing)
+            {
+                RequestedSlew(true);
+                if (!await SendEvent("SLEW_ON"))
+                {
+                    requestedSlewUntil = DateTime.MinValue;  // so that the next press tries again
+                }
             }
         }
 
         public void SlewStop()
         {
-            if (SimConnection == null) return;
-            simSlewing = false;
+            if (!connected) return;
+            RequestedSlew(false);
             if (simPausedOnStartingSlew)
             {
-                SendEvent(EVENTS.PAUSE_TOGGLE);
+                SendEvent("PAUSE_ON");
                 simPausedOnStartingSlew = false;
             }
-            SendEvent(EVENTS.SLEW_FREEZE);
-            SendEvent(EVENTS.SLEW);
-    }
-
-        private void Button_Slew_Click(object sender, RoutedEventArgs e)
-        {
-            SendEvent(EVENTS.SLEW);
+            SendEvent("SLEW_FREEZE");
+            SendEvent("SLEW_OFF");
         }
 
         private void Button_Slew_Left_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_LEFT);
+            SendEvent("SLEW_LEFT");
 
         }
 
         private void Button_Slew_Forward_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_AHEAD_PLUS);
+            SendEvent("SLEW_AHEAD_PLUS");
         }
 
         private void Button_Slew_Right_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_RIGHT);
+            SendEvent("SLEW_RIGHT");
         }
 
         private void Button_Slew_Backwards_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_AHEAD_MINUS);
+            SendEvent("SLEW_AHEAD_MINUS");
         }
 
         private void Button_Slew_Freeze_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -1204,55 +971,42 @@ namespace CGC_Sim_IOS
             SlewStop();
         }
 
-        private void Button_Slew_Rotate_Leftt_PreviewMouseUp(object sender, MouseButtonEventArgs e)
-        {
-            SlewStart();
-            SendEvent(EVENTS.SLEW_HEADING_PLUS);
-        }
-
         private void Button_Slew_Up_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_ALTIT_UP_SLOW);
+            SendEvent("SLEW_ALTIT_UP_SLOW");
         }
 
         private void Button_Slew_Down_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             SlewStart();
-            SendEvent(EVENTS.SLEW_ALTIT_DN_SLOW);
+            SendEvent("SLEW_ALTIT_DN_SLOW");
         }
 
         #endregion
 
-        private void Button_Request_Winch_Click(object sender, RoutedEventArgs e)
-        {
-            simRest.CMD_Position_Clear_History();
-            SendEvent(EVENTS.TOW_PLANE_RELEASE);
-        }
-
- 
         private void Button_Release_Cable_Click(object sender, RoutedEventArgs e)
         {
-            SendEvent(EVENTS.TOW_PLANE_RELEASE);
+            SendEvent("TOW_PLANE_RELEASE");
         }
 
         private void Button_Reset_Flight_Click(object sender, RoutedEventArgs e)
         {
             simRest.CMD_Position_Clear_History();
-            SendEvent(EVENTS.SITUATION_RESET);
+            SendEvent("SITUATION_RESET");
         }
 
         private void Button_Save_Snapshot_Click(object sender, RoutedEventArgs e)
         {
-            if (SimConnection == null) return;
-            SimConnection.FlightSave("Temp", "Snapshot", "", 0);
+            if (!connected) return;
+            simRest.CMD_Scenario_Save("Temp", "Snapshot");
         }
 
         private void Button_Recall_Snapshot_Click(object sender, RoutedEventArgs e)
         {
-            if (SimConnection == null) return;
+            if (!connected) return;
             simRest.CMD_Position_Clear_History();
-            SimConnection.FlightLoad("Temp");
+            simRest.CMD_Scenario_Load("Temp");
         }
 
         #region PositionRewind 
@@ -1343,7 +1097,7 @@ namespace CGC_Sim_IOS
 
         private void Button_Freeze_Position_Click(object sender, RoutedEventArgs e)
         {
-            SendEvent(EVENTS.FREEZE_LATITUDE_LONGITUDE_TOGGLE);
+            SendEvent("FREEZE_LATITUDE_LONGITUDE_TOGGLE");
         }
 
         #region Failures
@@ -1361,52 +1115,39 @@ namespace CGC_Sim_IOS
                 fieldHeight = 250;
         }
 
-        public async Task<dynamic> UpdateFailureButtons()
+        private void UpdateFailureButtons()
         {
-            dynamic response = null; ;
-            bool changed = await simRest.Get_Failure_States();
-            if (changed)
-            {
-                Button_Fail_ASI.Content = simRest.ASIFailed ? "Clear ASI" : "Fail ASI";
-                //Button_Fail_ASI.Background.SetCurrentValue()
-                Button_Fail_Altimeter.Content = simRest.AltimeterFailed ? "Clear Altimeter" : "Fail Altimeter";
-                Button_Fail_Pitot.Content = simRest.PitotFailed ? "Clear Pitot" : "Fail Pitot";
-                Button_Fail_Electrical.Content = simRest.ElectricsFailed ? "Clear Electrics" : "Fail Electrics";
-            }
-            response = changed;
-            return response;
+            Button_Fail_ASI.Content = status.ASIFailed ? "Clear ASI" : "Fail ASI";
+            Button_Fail_Altimeter.Content = status.AltimeterFailed ? "Clear Altimeter" : "Fail Altimeter";
+            Button_Fail_Pitot.Content = status.PitotFailed ? "Clear Pitot" : "Fail Pitot";
+            Button_Fail_Electrical.Content = status.ElectricsFailed ? "Clear Electrics" : "Fail Electrics";
         }
 
-        private async void Button_Fail_ASI_Click(object sender, RoutedEventArgs e)
+        // The buttons change when the next status arrives.
+        private void SetFailure(string name, bool failed)
         {
-            string mode = simRest.ASIFailed ? "false" : "true";
-            string[] cmd = { "failures", "airspeed","mode=" + mode };
-            await simRest.RunCmdAsync(cmd);
-            UpdateFailureButtons();
+            string[] cmd = { "failures", name, "mode=" + (failed ? "true" : "false") };
+            simRest.RunCmdAsync(cmd);
         }
 
-        private async void Button_Fail_Altimeter_Click(object sender, RoutedEventArgs e)
+        private void Button_Fail_ASI_Click(object sender, RoutedEventArgs e)
         {
-            string mode = simRest.AltimeterFailed ? "false" : "true";
-            string[] cmd = { "failures", "altimeter", "mode=" + mode };
-            await simRest.RunCmdAsync(cmd);
-            UpdateFailureButtons();
+            SetFailure("airspeed", status == null || !status.ASIFailed);
         }
 
-        private async void Button_Fail_Pitot_Click(object sender, RoutedEventArgs e)
+        private void Button_Fail_Altimeter_Click(object sender, RoutedEventArgs e)
         {
-            string mode = simRest.PitotFailed ? "false" : "true";
-            string[] cmd = { "failures", "pitot", "mode=" + mode };
-            await simRest.RunCmdAsync(cmd);
-            UpdateFailureButtons();
+            SetFailure("altimeter", status == null || !status.AltimeterFailed);
         }
 
-        private async void Button_Fail_Electrical_Click(object sender, RoutedEventArgs e)
+        private void Button_Fail_Pitot_Click(object sender, RoutedEventArgs e)
         {
-            string mode = simRest.ElectricsFailed ? "false" : "true";
-            string[] cmd = { "failures", "electrical", "mode=" + mode };
-            await simRest.RunCmdAsync(cmd);
-            UpdateFailureButtons();
+            SetFailure("pitot", status == null || !status.PitotFailed);
+        }
+
+        private void Button_Fail_Electrical_Click(object sender, RoutedEventArgs e)
+        {
+            SetFailure("electrical", status == null || !status.ElectricsFailed);
         }
 
         #endregion
@@ -1449,7 +1190,7 @@ namespace CGC_Sim_IOS
                 if (Traffic_Aircraft.Count == 0)
                 {
                     string[] cmd = { "traffic", "aircraft" };
-                    dynamic response = await simRest.RunCmdAsync(cmd);
+                    dynamic response = await simRest.QueryAsync(cmd);
                     Newtonsoft.Json.Linq.JObject jRep = response;
                     if (jRep.Count > 0)
                     {

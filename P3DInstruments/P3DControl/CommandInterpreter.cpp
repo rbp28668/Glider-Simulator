@@ -16,6 +16,7 @@
 #include "ScriptMessageHandler.h"
 #include "TugMessageHandler.h"
 #include "WinchMessageHandler.h"
+#include "SimMessageHandler.h"
 #include "QuitHandler.h"
 #include "JSONWriter.h"
 #include "APIParameters.h"
@@ -39,6 +40,7 @@ CommandInterpreter::CommandInterpreter(Prepar3D* pSim)
 	add(new ScriptMessageHandler(pSim));
 	add(new TugMessageHandler(pSim));
 	add(new WinchMessageHandler(pSim));
+	add(new SimMessageHandler(pSim));
 }
 
 CommandInterpreter::~CommandInterpreter()
@@ -63,7 +65,30 @@ void CommandInterpreter::remove(MessageHandler* pHandler)
 	handlers.erase(pHandler->getName());
 }
 
+// Runs a command. Nothing it throws gets any further: an exception escaping from here would
+// end the program, and P3D only starts it once.
 void CommandInterpreter::process(const std::string& cmd, const std::string& params, std::string& output)
+{
+	std::string reason;
+	try {
+		dispatch(cmd, params, output);
+		return;
+	}
+	catch (const std::exception& ex) {
+		reason = ex.what();
+	}
+	catch (...) {
+		reason = "Unexpected error";
+	}
+
+	std::cerr << "Problem processing " << cmd << ": " << reason << std::endl;
+	output.clear();	// may hold part of a reply
+	JSONWriter json(output);
+	json.add("status", "FAILED")
+		.add("reason", reason);
+}
+
+void CommandInterpreter::dispatch(const std::string& cmd, const std::string& params, std::string& output)
 {
 	std::cout << "Processing " << cmd << ":" << params << std::endl;
 	Simulator* sim = static_cast<Simulator*>(pSim);

@@ -24,6 +24,7 @@ public:
 	Metar& lastWeatherReport() { return lastWeather; }
 	void updateWeather(Metar& metar, DWORD seconds);
 	void setWeather(Metar& metar, DWORD seconds=0);
+	bool setWeather(const std::string& metar, DWORD seconds); // sent as it is, so can have fields that Metar doesn't know.
 	void updateFromSim(const char* pszMetar);
 };
 

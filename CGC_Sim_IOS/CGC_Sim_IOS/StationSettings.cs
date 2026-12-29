@@ -1,6 +1,4 @@
-﻿using System;
-using System.Configuration;
-using System.IO;
+﻿using System.Configuration;
 
 namespace CGC_Sim_IOS
 {
@@ -14,19 +12,10 @@ namespace CGC_Sim_IOS
             get { return Get("P3DProgram", @"C:\SimP3Dv5\Lockheed Martin\Prepar3D v5\Prepar3D.exe"); }
         }
 
-        // P3D's documents folder, which holds the scenarios. A full path, or relative to Documents.
-        public static string P3DDocuments
+        // The scenario that P3D starts with: a file name as P3D's -fxml option takes it, or an empty string.
+        public static string DefaultScenario
         {
-            get
-            {
-                string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                return Path.Combine(documents, Get("P3DDocuments", "Prepar3D v5 Files"));
-            }
-        }
-
-        public static string ScriptFolder
-        {
-            get { return Path.Combine(P3DDocuments, "Script"); }
+            get { return Get("DefaultScenario", ""); }
         }
 
         // Address of P3DControl's web API. Always ends with a slash.

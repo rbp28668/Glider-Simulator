@@ -11,6 +11,7 @@ class TrafficMessageHandler :
 	Simulator* pSim;
 
 	static std::string getAircraftTitle(const std::string& path);
+	static void readAircraft(Simulator* pSim, std::list<std::string>& aircraft);
 public:
 	TrafficMessageHandler(Prepar3D* p3d);
 	virtual ~TrafficMessageHandler();

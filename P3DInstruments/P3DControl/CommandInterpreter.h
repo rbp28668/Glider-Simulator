@@ -14,6 +14,8 @@ class CommandInterpreter
 	Handlers handlers;
 	Prepar3D* pSim;
 
+	void dispatch(const std::string& cmd, const std::string& params, std::string& output);
+
 public:
 	CommandInterpreter(Prepar3D* sim);
 	~CommandInterpreter();

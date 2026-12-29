@@ -17,7 +17,6 @@ These are the default ports:
 |---|---|---|
 | Condor, `P3DInstruments` or `python_model` | `CondorInstrumentsJFX` | UDP port 55278 |
 | `CondorInstrumentsController` or `P3DControl` | `CondorInstrumentsJFX` | UDP port 55278 (panel changes) |
-| `CGC_Sim_IOS` | P3D | SimConnect |
 | `CGC_Sim_IOS` | `P3DControl` | HTTP, `http://localhost/p3dapi/` |
 | `P3DToPDA` | PDA or other navigation device | Serial, or UDP/TCP port 4353 |
 
@@ -59,9 +58,9 @@ To build, you need Visual Studio with the v142 (VS 2019) C++ toolset and the Pre
 ## CGC_Sim_IOS
 The instructor operating station: a Windows application for controlling the simulator.  It has tabs for flight, winch, scenarios, weather, traffic, recorded traffic, slew and tools.
 
-To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.8 and the managed SimConnect library from the Prepar3D SDK.  It finds that through the `P3DSDK` environment variable.
+To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.8, but not the Prepar3D SDK.  It controls P3D through `P3DControl`, so build both from the same version.
 
-Settings for each machine are in `App.config`, which becomes `CGC_Sim_IOS.exe.config` beside the built program: `P3DProgram` (the P3D program to start), `P3DDocuments` (P3D's documents folder, which holds the scenarios and scripts) and `P3DControlUrl`.
+Settings for each machine are in `App.config`, which becomes `CGC_Sim_IOS.exe.config` beside the built program: `P3DProgram` (the P3D program to start), `DefaultScenario` (the scenario to start P3D with) and `P3DControlUrl`.
 
 A release build shuts down the PC when it's closed.  A debug build doesn't.
 

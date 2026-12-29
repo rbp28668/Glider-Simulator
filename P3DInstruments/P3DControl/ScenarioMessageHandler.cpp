@@ -2,6 +2,7 @@
 #include <sstream>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include "..//rapidxml-1.13/rapidxml.hpp"
 #include "..//P3DCommon/Prepar3D.h"
 #include "ScenarioMessageHandler.h"
@@ -9,18 +10,12 @@
 #include "JSONWriter.h"
 #include "Simulator.h"
 
-// Wrapper for dynamically allocateed buffer
-// Resource Allocation Is Initialisation pattern.
-template<class T> 
-class Buffer {
-	T* data;
-public:
-	Buffer(size_t size) { data = new T[size]; }
-	~Buffer() { delete[] data; }
-	operator T* () { return data; }
-};
-
-
+// Value of an attribute, or an empty string if it isn't there.
+static std::string attribute(rapidxml::xml_node<>* pNode, const char* name)
+{
+	rapidxml::xml_attribute<>* pAttr = pNode->first_attribute(name);
+	return pAttr ? std::string(pAttr->value(), pAttr->value_size()) : std::string();
+}
 
 ScenarioMessageHandler::ScenarioMessageHandler(Prepar3D* p3d)
 	: MessageHandler(p3d, "scenario")
@@ -108,19 +103,15 @@ void ScenarioMessageHandler::readScenario(Simulator* pSim, File& file, FileInfo&
 
 
 	// read the file into memory
-	std::ifstream ifs(file);
-	ifs.seekg(0, std::ios::end);    
-	size_t length = ifs.tellg();          
-	ifs.seekg(0, std::ios::beg);    
-	Buffer<char> buffer(length + 1);
-	ifs.read(buffer, length);       
-	buffer[length] = 0;
-	
+	std::ifstream ifs(file, std::ios::binary);
+	std::string text((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+	text.push_back(0); // the parser needs an end, and changes the text
+
 	// Parse it
 	rapidxml::xml_document<> doc;    // character type defaults to char
 
 	try {
-		doc.parse<0>(buffer);
+		doc.parse<0>(&text[0]);
 	}
 	catch (rapidxml::parse_error& err) {
 		// Errors tend to be benign so just log it.
@@ -142,9 +133,7 @@ void ScenarioMessageHandler::readScenario(Simulator* pSim, File& file, FileInfo&
 	if (pNode) {
 		pNode = pNode->first_node("Section");
 		while (pNode) {
-			rapidxml::xml_attribute<>* pAttr = pNode->first_attribute("Name");
-			std::string name = std::string(pAttr->value(), pAttr->value_size());
-			if (name == "Main") {
+			if (attribute(pNode, "Name") == "Main") {
 				break;
 			}
 			pNode = pNode->next_sibling("Section");
@@ -156,10 +145,8 @@ void ScenarioMessageHandler::readScenario(Simulator* pSim, File& file, FileInfo&
 		pNode = pNode->first_node("Property");
 		while (pNode) {
 			// Get name and value for this property
-			rapidxml::xml_attribute<>* pAttr = pNode->first_attribute("Name");
-			std::string name = std::string(pAttr->value(), pAttr->value_size());
-			pAttr = pNode->first_attribute("Value");
-			std::string value = std::string(pAttr->value(), pAttr->value_size());
+			std::string name = attribute(pNode, "Name");
+			std::string value = attribute(pNode, "Value");
 
 			if (name == "Title") {
 				title = value;

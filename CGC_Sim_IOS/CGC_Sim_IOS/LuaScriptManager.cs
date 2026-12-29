@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.ObjectModel;
+using Newtonsoft.Json.Linq;
 
 namespace CGC_Sim_IOS
 {
@@ -34,50 +35,26 @@ namespace CGC_Sim_IOS
             }
         }
 
-        public void BuildScriptList()
+        // Takes the scripts from P3DControl's script/list command. Their names are IOS_<type>_<description>.lua
+        public void BuildScriptList(JArray entries)
         {
-            try
+            scriptFiles.Clear();
+            scriptAerotowFiles.Clear();
+
+            foreach (JToken entry in entries)
             {
-                string path = StationSettings.ScriptFolder;
-                string[] fileArray = System.IO.Directory.GetFiles(@path, "*.lua");
-                foreach (string fileName in fileArray)
+                string fileName = (string)entry["filename"];
+                string[] words = fileName.Split('_');
+                if (words[0] == "IOS" && words.Length > 2)
                 {
-                    Console.WriteLine(fileName);
-                }
-
-                // Parse file names rejecting any that don't start with "IOS_"
-                scriptFiles.Clear();
-                scriptAerotowFiles.Clear();
-
-                foreach (string fileName in fileArray)
-                {
-                    string strScript = System.IO.Path.GetFileName(fileName);
-                    if (strScript.StartsWith("IOS_"))
+                    bool aerotow = words[1] == "Aerotow";
+                    LuaScriptFile item = new LuaScriptFile(fileName, words[2], aerotow ? LuaScriptType.Aerotow : LuaScriptType.Undefined);
+                    scriptFiles.Add(item);
+                    if (aerotow)
                     {
-                        char[] delimiterChars = { '_' };
-
-                        string[] words = strScript.Split(delimiterChars);
-                        if (words.Count() > 2)
-                        {
-                            if (words[1] == "Aerotow")
-                            {
-                                LuaScriptFile item = new LuaScriptFile(strScript, words[2], LuaScriptType.Aerotow);
-                                scriptAerotowFiles.Add(item);
-                                scriptFiles.Add(item);
-                            }
-                            else
-                            {
-                                LuaScriptFile item = new LuaScriptFile(strScript, words[2]);
-                                scriptFiles.Add(item);
-                            }
-
-                        }
+                        scriptAerotowFiles.Add(item);
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Unable to list the scripts: " + ex.Message);
             }
         }
 

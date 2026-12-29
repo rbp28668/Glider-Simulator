@@ -2,6 +2,29 @@
 #include <sstream>
 #include "JSONWriter.h"
 
+// Escapes text for use inside a JSON string, such as the \ in file paths.
+static std::string escape(const std::string& text)
+{
+	std::string result;
+	for (char ch : text) {
+		switch (ch) {
+		case '"': result += "\\\""; break;
+		case '\\': result += "\\\\"; break;
+		case '\n': result += "\\n"; break;
+		case '\r': result += "\\r"; break;
+		case '\t': result += "\\t"; break;
+		default:
+			if ((unsigned char)ch < 0x20) {	// not allowed
+				result += ' ';
+			}
+			else {
+				result += ch;
+			}
+		}
+	}
+	return result;
+}
+
 
 JSONWriter::JSONWriter(std::string& output)
 	: out(output)
@@ -26,7 +49,7 @@ JSONWriter& JSONWriter::add(const std::string& name, const char* value)
 
 	os << '"' << name << '"'
 		<< ':'
-		<< '"' << value << '"';
+		<< '"' << escape(value) << '"';
 
 	if (state.top().hasContent) {
 		out.append(",");
@@ -42,7 +65,7 @@ JSONWriter& JSONWriter::add(const std::string& name, const std::string& value)
 
 	os << '"' << name << '"'
 		<< ':' 
-		<< '"' << value << '"';
+		<< '"' << escape(value) << '"';
 
 	if (state.top().hasContent) {
 		out.append(",");

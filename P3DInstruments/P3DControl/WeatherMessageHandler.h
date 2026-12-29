@@ -3,6 +3,7 @@
 #include "MessageHandler.h"
 #include "../P3DCommon/Folder.h"
 #include "../P3DCommon/Metar.h"
+#include "SurfaceWind.h"
 
 class Prepar3D;
 class File;
@@ -41,6 +42,13 @@ public:
 	static bool set(Simulator* pSim, Metar& m, DWORD seconds);
 	static bool setGlobal(Simulator* pSim, Metar& m, DWORD seconds);
 
+	// These ask P3D for the weather at the user's aircraft, and wait up to a second for it.
+	// They return false and the reason if they fail.
+	static const DWORD WIND_CHANGE_SECONDS = 10;
+	static bool windHere(Simulator* pSim, SurfaceWind& wind, std::string& reason);
+	// Sets the surface wind everywhere, and removes any winds aloft. If turbulence is empty it isn't changed.
+	static bool setWind(Simulator* pSim, int direction, int speed, int gust, const std::string& turbulence, DWORD seconds, std::string& reason);
+
 	virtual void run(const std::string& cmd, const APIParameters& params, std::string& output);
 
 private:
@@ -64,6 +72,9 @@ private:
 
 	void set(Metar& m, DWORD seconds, std::string& output);
 	void setGlobal(Metar& m, DWORD seconds, std::string& output);
+
+	void reportWind(std::string& output);
+	void setWind(const APIParameters& params, std::string& output);
 
 };
 

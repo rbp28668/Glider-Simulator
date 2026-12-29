@@ -9,6 +9,12 @@
 #include "../P3DCommon/WideConverter.h"
 #include "JSONWriter.h"
 #include "P3DInstallationDirectory.h"
+#include "../P3DCommon/CriticalSection.h"
+
+// The installed aircraft, read once as it means opening every aircraft's config file.
+// Both the web API and Lua scripts use this, on different threads.
+static CriticalSection installedAircraftGuard;
+static std::list<std::string> installedAircraft;
 
 
 std::string TrafficMessageHandler::getAircraftTitle(const std::string& path) {
@@ -143,7 +149,21 @@ bool TrafficMessageHandler::launch(Simulator* pSim, const std::string& targetNam
 	return hr == S_OK;
 }
 
+// Aircraft added while P3DControl is running won't be listed until it's restarted.
 std::list<std::string>& TrafficMessageHandler::listAircraft(Simulator* pSim, std::list<std::string>& aircraft)
+{
+	CriticalSection::Lock lock(installedAircraftGuard);
+	if (installedAircraft.empty()) {
+		// Only keep the list if it's complete: reading it can throw.
+		std::list<std::string> found;
+		readAircraft(pSim, found);
+		installedAircraft.swap(found);
+	}
+	aircraft.insert(aircraft.end(), installedAircraft.begin(), installedAircraft.end());
+	return aircraft;
+}
+
+void TrafficMessageHandler::readAircraft(Simulator* pSim, std::list<std::string>& aircraft)
 {
 
 	P3DInstallationDirectory p3dInstall(pSim);
@@ -167,8 +187,6 @@ std::list<std::string>& TrafficMessageHandler::listAircraft(Simulator* pSim, std
 		}
 
 	}
-	
-	return aircraft;
 }
 
 void TrafficMessageHandler::run(const std::string& cmd, const APIParameters& params, std::string& output)

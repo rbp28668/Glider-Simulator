@@ -1,5 +1,19 @@
 #include "stdafx.h"
+#include <stdexcept>
 #include "APIParameters.h"
+
+// Converts text to a number, naming the parameter if it isn't one.
+// CommandInterpreter::process turns the exception into a FAILED reply.
+template<typename Convert>
+static auto toNumber(const std::string& name, const std::string& text, Convert convert) -> decltype(convert(text))
+{
+	try {
+		return convert(text);
+	}
+	catch (const std::exception&) {	// not a number, or out of range
+		throw std::invalid_argument("The value given for " + name + " isn't a valid number");
+	}
+}
 
 // Expectation is that query string will be a standard html query string
 // starting with ? and have name=value pairs separated by & or ;.
@@ -77,7 +91,7 @@ int APIParameters::getInt(const std::string& name, int default) const
 {
 	ParamsT::const_iterator it = params.find(name);
 	if (it != params.end()) {
-		return stoi(it->second);
+		return toNumber(name, it->second, [](const std::string& s) { return std::stoi(s); });
 	}
 	return default;
 }
@@ -86,7 +100,7 @@ float APIParameters::getFloat(const std::string& name, float default) const
 {
 	ParamsT::const_iterator it = params.find(name);
 	if (it != params.end()) {
-		return stof(it->second);
+		return toNumber(name, it->second, [](const std::string& s) { return std::stof(s); });
 	}
 
 	return default;
@@ -96,7 +110,7 @@ double APIParameters::getDouble(const std::string& name, double default) const
 {
 	ParamsT::const_iterator it = params.find(name);
 	if (it != params.end()) {
-		return stod(it->second);
+		return toNumber(name, it->second, [](const std::string& s) { return std::stod(s); });
 	}
 
 	return default;
@@ -116,7 +130,7 @@ DWORD APIParameters::getDWORD(const std::string& name, DWORD default) const
 {
 	ParamsT::const_iterator it = params.find(name);
 	if (it != params.end()) {
-		return stoul(it->second);
+		return toNumber(name, it->second, [](const std::string& s) { return std::stoul(s); });
 	}
 
 	return default;

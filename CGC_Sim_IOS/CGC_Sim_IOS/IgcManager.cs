@@ -28,7 +28,7 @@ namespace CGC_Sim_IOS
                 igcFiles.Clear();
                 currentAirfield = targetAirfield;
                 string[] cmd = { "igc", "list" };
-                dynamic response = await simRest.RunCmdAsync(cmd);
+                dynamic response = await simRest.QueryAsync(cmd);
                 if (response == null)
                 {
                     // No reply from P3DControl, so try again next time.

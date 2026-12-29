@@ -281,7 +281,6 @@ long Lua::LuaEvents::addEvent(const std::string& name)
 /// <param name="lua"></param>
 Lua::ScheduleThread::ScheduleThread(Lua* lua)
     : lua(lua)
-    , stop(false)
     , Thread(true) // start automatically
 {
     startTime = ::timeGetTime();
@@ -292,7 +291,7 @@ Lua::ScheduleThread::ScheduleThread(Lua* lua)
 /// </summary>
 Lua::ScheduleThread::~ScheduleThread()
 {
-    stop = true;
+    stop();
     this->waitToFinish();
     if (lua->getSim()->isVerbose()) {
         std::cout << "Lua scheduler thread deleted" << std::endl;
@@ -398,10 +397,11 @@ unsigned int Lua::BackgroundThread::run()
         size_t len;
         {
             CriticalSection::Lock lock(threadsGuard);
-            len = threads.size();
+            // Windows can't wait for more than this many at once. The rest get their turn as these finish.
+            len = min(threads.size(), (size_t)MAXIMUM_WAIT_OBJECTS);
             copy.resize(len);
             int idx = 0;
-            for (auto it = threads.begin(); it != threads.end(); ++it,++idx) {
+            for (auto it = threads.begin(); idx < len; ++it,++idx) {
                 copy[idx] = *it;
             }
         }
@@ -415,13 +415,16 @@ unsigned int Lua::BackgroundThread::run()
         DWORD which = ::WaitForMultipleObjects((DWORD)len, handles, FALSE, 100);
         if (which >= WAIT_OBJECT_0 && which < WAIT_OBJECT_0 + len) {
             int idx = which - WAIT_OBJECT_0;
-            delete copy[idx];
 
+            // Off the list before deleting it, as a new thread could be given the same address.
             {
                 CriticalSection::Lock lock(threadsGuard);
                 threads.remove(copy[idx]);
             }
-
+            delete copy[idx];
+        }
+        else if (which == WAIT_FAILED) {
+            ::Sleep(100);  // as it returns at once if there are no threads to wait for
         }
 
         delete[] handles;

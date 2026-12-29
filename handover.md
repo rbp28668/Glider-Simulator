@@ -79,10 +79,12 @@ Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
 
 - **Web API and Lua:** launch, release, set power, fade, wing drop and status. The commands, an example script and how they reach the DLL are in `P3DInstruments/P3DControl/EVENTS.md`.
 - **DLL:** `WinchRemote` has its own SimConnect connection. It also takes P3D's `TOW_PLANE_RELEASE`.
+- **Surviving bad requests:** P3DControl now answers `FAILED` to a bad number or a script with a syntax error, and carries on if a client gives up waiting. Finished scripts are now tidied up; before, that waited forever. The station sends its commands in order, with a time limit. Tested against a fake SimConnect only.
+- **Moving the station onto the web API:** the plan is in `CGC_Sim_IOS/API_MIGRATION.md`. All five steps are done, and the station no longer uses SimConnect. The buttons for pause, slew, cable release, aerotow, reset, freeze, scenarios and snapshots go through P3DControl, so **they do nothing if it isn't running**; the station shows a message above the airspeed if so. It gets P3D's state from the new `sim/status` command, and the wind from `weather/here` and `weather/set_wind`, so **P3DControl and the station must be updated together**. It also gets its scenario and script lists from P3DControl, and closes P3D through it. Tested against a fake P3D only.
 - **Instructor station:** a Winch tab (`WinchPanel.xaml`) shows the stage, power and cable tension. Buttons are only enabled when they'd work, and the reason is shown if a command is refused.
-- **Station project file:** this branch had an old copy that couldn't build. It now uses .NET 4.8 and `P3DSDK`, and includes `IgcManager.cs` and `LuaScriptManager.cs`, as on `ios_altimeter`. That was the only working change to the station there; the rest is formatting, generated files, signing keys and build output.
-- **Station settings:** the P3D program, P3D's documents folder and P3DControl's address are now in `App.config` (`CGC_Sim_IOS.exe.config` once built), set for P3D v5. They replace the `P3Dv5` build setting, so `V5 Release` on `origin/Fly_Elise_1` isn't needed. **Check `P3DProgram` on each machine.** On the development PC, P3D is in `C:\Program Files\Lockheed Martin\Prepar3D v5`.
-- **Station startup and shutdown:** the window can be used while P3D starts, and buttons that need P3D do nothing until it's connected. Closing P3D and shutting down the PC now happen when the window closes, instead of in a destructor. Tested off-screen without P3D; connecting to P3D and the PC shutdown haven't been tested.
+- **Station project file:** this branch had an old copy that couldn't build. It now uses .NET 4.8 and includes `IgcManager.cs` and `LuaScriptManager.cs`, as on `ios_altimeter`. That was the only working change to the station there; the rest is formatting, generated files, signing keys and build output.
+- **Station settings:** the P3D program, the default scenario and P3DControl's address are now in `App.config` (`CGC_Sim_IOS.exe.config` once built), set for P3D v5. They replace the `P3Dv5` build setting, so `V5 Release` on `origin/Fly_Elise_1` isn't needed. **Check `P3DProgram` and fill in `DefaultScenario` on each machine.** The station no longer looks for a scenario with `_DEFAULT_` in its name; if the setting is empty, P3D starts with its own default. On the development PC, P3D is in `C:\Program Files\Lockheed Martin\Prepar3D v5`.
+- **Station startup and shutdown:** the window can be used while P3D starts, and buttons that need P3D do nothing until it's connected. Closing P3D and shutting down the PC now happen when the window closes, instead of in a destructor. Tested off-screen without P3D; the PC shutdown hasn't been tested.
 
 ### Instrument readings
 
@@ -156,12 +158,12 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 1. Fly it in P3D and work through the "Not confirmed" rows above. Try a launch in `P3DWinch` too.
 2. Check winch control in P3D. Load the winch glider with P3DControl running and open `http://localhost/p3dapi/winch/status`: it should say `available: true`. Then try the Winch tab, and the Yellow Knob button during a launch.
-3. Check the instructor station with P3D: that it starts and connects, and that a release build closes P3D and shuts down the PC.
+3. Check the instructor station with P3D: that it starts P3D with the default scenario, lists the scenarios, that Kill P3D closes it, and that a release build closes P3D and shuts down the PC.
 
 ## Open questions
 
 - Is P3D's wind vector (`m_vWind`) the way the wind blows, as the DLL assumes, or where it comes from? The SDK doesn't say. Check with a parked glider: a headwind should show on the ASI, and a crosswind from the right should blow the yaw string left.
-- Does P3D pass `TOW_PLANE_RELEASE` to the DLL's SimConnect connection? The station sends it for its Yellow Knob button and its older winch button. The Winch tab doesn't depend on it.
+- Does P3D pass `TOW_PLANE_RELEASE` to the DLL's SimConnect connection? P3DControl sends it for the station's Yellow Knob button. The Winch tab doesn't depend on it.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 
 - After a crash, does P3D put the glider back and leave crash mode by itself? The harness assumes so.

@@ -240,7 +240,9 @@ void Prepar3D::handleSystemEvent(SIMCONNECT_RECV* pData)
 
 	}
 
-	// Allow any event handlers to receive the event.
+	// Allow any event handlers to receive the event. Locked because a script's handler
+	// is removed and deleted on another thread when the script ends.
+	CriticalSection::Lock lock(eventHandersGuard);
 	for (auto iter = systemEventHandlers.begin(); iter != systemEventHandlers.end(); ++iter) {
 		(*iter)->handleEvent(evt);
 	}
@@ -310,7 +312,7 @@ void Prepar3D::handleWeatherObservation(SIMCONNECT_RECV* pData)
 {
 	SIMCONNECT_RECV_WEATHER_OBSERVATION* pwxData = (SIMCONNECT_RECV_WEATHER_OBSERVATION*)pData;
 	const char* pszMETAR = (const char*) & (pwxData->szMetar);
-	wxStations.update(pszMETAR);
+	wxStations.update(pwxData->dwRequestID, pszMETAR);
 	if (verbose) {
 		std::cout << pszMETAR << std::endl;
 	}
@@ -503,8 +505,11 @@ void Prepar3D::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 		quit = true;
 
 		// Let any registered handlers we're closing down.
-		for (auto iter = systemEventHandlers.begin(); iter != systemEventHandlers.end(); ++iter) {
-			(*iter)->quitEvent();
+		{
+			CriticalSection::Lock lock(eventHandersGuard);
+			for (auto iter = systemEventHandlers.begin(); iter != systemEventHandlers.end(); ++iter) {
+				(*iter)->quitEvent();
+			}
 		}
 
 		break;
@@ -613,7 +618,8 @@ LONG Prepar3D::subscribeToSystemEvent(const char* name)
 				return -1;
 			}
 		}
-		else { // registered count > 0 so already registered - just return the ID
+		else { // registered count > 0 so already registered - just count it and return the ID
+			++def->registered;
 			return id;  
 		}
 	}

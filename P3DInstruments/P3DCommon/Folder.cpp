@@ -72,7 +72,11 @@ File::ListT& Directory::files(File::ListT& fileList, const std::string& filter)
 	HANDLE hFind = FindFirstFileA(search.c_str(), &ffd);
 
 	if (INVALID_HANDLE_VALUE == hFind) {
-		throw FileException("Unable to start file enumeration", GetLastError());
+		dwError = GetLastError();
+		if (dwError == ERROR_FILE_NOT_FOUND) {
+			return fileList; // the folder is there, but nothing in it matches
+		}
+		throw FileException("Unable to start file enumeration", dwError);
 	}
 
 	do {

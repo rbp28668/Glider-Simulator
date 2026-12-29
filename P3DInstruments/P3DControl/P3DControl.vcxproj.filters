@@ -30,6 +30,12 @@
     <ClInclude Include="WinchScripting.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="SimMessageHandler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SimStatus.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="stdafx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -133,6 +139,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TrafficMessageHandler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SurfaceWind.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="WeatherMessageHandler.h">
@@ -245,6 +254,12 @@
     <ClCompile Include="WinchScripting.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SimMessageHandler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SimStatus.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="stdafx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -348,6 +363,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="TrafficMessageHandler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SurfaceWind.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="WeatherMessageHandler.cpp">

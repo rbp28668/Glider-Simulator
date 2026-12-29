@@ -73,6 +73,13 @@ void WeatherStation::setWeather(Metar& metar, DWORD seconds)
 	);
 }
 
+bool WeatherStation::setWeather(const std::string& metar, DWORD seconds)
+{
+	lastWeather.parse(metar);
+	HRESULT hr = ::SimConnect_WeatherSetObservation(p3d->getHandle(), seconds, metar.c_str());
+	return hr == S_OK;
+}
+
 void WeatherStation::updateWeather(Metar& metar, DWORD seconds)
 {
 	lastWeather.merge(metar);

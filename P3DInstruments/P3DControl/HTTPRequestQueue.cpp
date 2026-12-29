@@ -121,9 +121,10 @@ ULONG HTTPRequestQueue::receiveRequests()
 	// Create an initial HTTP request with a buffer size of 2k.
 	HTTPRequest request(4096);
 
+	request.reset();
+
 	for (;;)
 	{
-		request.reset();
 		std::cout << "Initialised request ID " << request.id() << std::endl;
 
 		std::cout << "Receiving from queue handle " << hReqQueue << std::endl;
@@ -148,27 +149,32 @@ ULONG HTTPRequestQueue::receiveRequests()
 			// 
 			HTTPResponse response;
 
-			switch (request.verb())
-			{
-			case HttpVerbGET:
-				onGet(request, response);
-				result = sendResponse(request, response);
-				break;
+			// A problem with one request mustn't stop the others being answered. In
+			// particular, sending the reply fails if the client has given up waiting.
+			try {
+				switch (request.verb())
+				{
+				case HttpVerbGET:
+					onGet(request, response);
+					sendResponse(request, response);
+					break;
 
-			case HttpVerbPOST:
-				onPost(request, response);
-				result = sendPostResponse(request, response);
-				break;
+				case HttpVerbPOST:
+					onPost(request, response);
+					sendPostResponse(request, response);
+					break;
 
-			default:
-				response.setStatus(503, "Not Implemented");
-				result = sendResponse(request, response);
-				break;
+				default:
+					response.setStatus(503, "Not Implemented");
+					sendResponse(request, response);
+					break;
+				}
 			}
-
-			if (result != NO_ERROR)
-			{
-				break;
+			catch (const std::exception& ex) {
+				std::cerr << "Problem answering a web request: " << ex.what() << std::endl;
+			}
+			catch (...) {
+				std::cerr << "Problem answering a web request" << std::endl;
 			}
 
 			//
@@ -198,9 +204,16 @@ ULONG HTTPRequestQueue::receiveRequests()
 			// Continue to the next request.
 			request.reset();
 		}
+		else if (ERROR_INVALID_HANDLE == result || ERROR_OPERATION_ABORTED == result)
+		{
+			// The queue has been closed.
+			break;
+		}
 		else
 		{
-			break;
+			std::cerr << "Problem receiving a web request: " << result << std::endl;
+			request.reset();
+			::Sleep(100);	// in case it keeps happening
 		}
 
 	}

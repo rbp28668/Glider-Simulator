@@ -14,5 +14,6 @@ private:
 	static int now(lua_State* L);
 	static int schedule(lua_State* L);
 	static int scheduleFromNow(lua_State* L);
+	static int status(lua_State* L);
 };
 

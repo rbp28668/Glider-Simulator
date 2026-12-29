@@ -35,7 +35,6 @@ class Lua
 
 	class ScheduleThread : public Thread {
 		Lua* lua;
-		bool stop;
 		CriticalSection cs;
 		std::map<long, std::string>timedEvents;
 		DWORD startTime;

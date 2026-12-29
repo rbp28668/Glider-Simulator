@@ -2,6 +2,8 @@
 #include <assert.h>
 #include <string>
 #include "P3DEventCommand.h"
+#include "Simulator.h"
+#include "SimStatus.h"
 
 
 // See http://www.prepar3d.com/SDKv4/sdk/references/variables/event_ids.html for list of event IDs
@@ -153,6 +155,9 @@ bool P3DEventCommand::dispatchEvent(EventID event, DWORD  dwData, DWORD dwId)
 	// See http://www.prepar3d.com/SDKv4/sdk/references/variables/event_ids.html for event IDs
 
 	HRESULT hr = ::SimConnect_TransmitClientEvent(p3d->getHandle(), dwId, event, dwData, SIMCONNECT_GROUP_PRIORITY_HIGHEST, SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY);
+	if (hr == S_OK && event == SITUATION_RESET && dwId == SIMCONNECT_OBJECT_ID_USER) {
+		static_cast<Simulator*>(p3d)->status()->countReset();
+	}
 	return hr != S_OK;
 }
 

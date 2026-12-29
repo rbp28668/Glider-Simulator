@@ -3,6 +3,7 @@
 #include "WeatherScripting.h"
 #include "WeatherMessageHandler.h"
 #include "Simulator.h"
+#include "Logger.h"
 
 void WeatherScripting::registerMethods(Lua& lua)
 {
@@ -22,6 +23,8 @@ void WeatherScripting::registerMethods(Lua& lua)
 	module.add("set", WeatherScripting::set);
 	module.add("setGlobal", WeatherScripting::setGlobal);
 	module.add("asTable", WeatherScripting::asTable);
+	module.add("here", WeatherScripting::here);
+	module.add("setWind", WeatherScripting::setWind);
 
 }
 
@@ -297,3 +300,49 @@ int WeatherScripting::asTable(lua_State* L)
 	return 1;
 }
 
+// Returns the first result and the reason for a failure, which is logged too.
+static int windFailure(lua_State* L, const std::string& reason)
+{
+	Simulator* pSim = *(Simulator**)lua_getextraspace(L);
+	pSim->getLogger()->error(pSim, "Weather: " + reason);
+	lua_pushstring(L, reason.c_str());
+	return 2;
+}
+
+// here() - returns a table with the wind at the user's aircraft, or nil and the reason.
+int WeatherScripting::here(lua_State* L)
+{
+	Simulator* pSim = *(Simulator**)lua_getextraspace(L);
+	SurfaceWind wind;
+	std::string reason;
+	if (!WeatherMessageHandler::windHere(pSim, wind, reason)) {
+		lua_pushnil(L);
+		return windFailure(L, reason);
+	}
+	lua_createtable(L, 0, 4);
+	lua_pushinteger(L, wind.direction);
+	lua_setfield(L, -2, "direction");
+	lua_pushinteger(L, wind.speed);
+	lua_setfield(L, -2, "speed");
+	lua_pushinteger(L, wind.gust);
+	lua_setfield(L, -2, "gust");
+	lua_pushlstring(L, &wind.turbulence, 1);
+	lua_setfield(L, -2, "turbulence");
+	return 1;
+}
+
+// setWind(direction, speed [, gust [, turbulence [, seconds]]]) - returns true, or false and the reason.
+int WeatherScripting::setWind(lua_State* L)
+{
+	Simulator* pSim = *(Simulator**)lua_getextraspace(L);
+	int direction = (int)luaL_checknumber(L, 1);	// numbers, as calculated ones may not be whole
+	int speed = (int)luaL_checknumber(L, 2);
+	int gust = (int)luaL_optnumber(L, 3, 0);
+	const char* turbulence = luaL_optstring(L, 4, "");
+	DWORD seconds = (DWORD)luaL_optinteger(L, 5, WeatherMessageHandler::WIND_CHANGE_SECONDS);
+
+	std::string reason;
+	bool ok = WeatherMessageHandler::setWind(pSim, direction, speed, gust, turbulence, seconds, reason);
+	lua_pushboolean(L, ok);
+	return ok ? 1 : windFailure(L, reason);
+}

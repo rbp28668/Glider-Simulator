@@ -8,6 +8,7 @@
 #include "IGCFlightRecorder.h"
 #include "Tug.h"
 #include "Winch.h"
+#include "SimStatus.h"
 
 #include "../P3DCommon/SimObjectDataRequest.h"
 
@@ -22,6 +23,8 @@ Simulator::Simulator(const char* appName, const char* logPath, bool verbose)
 	, fr(0)
 	, pTug(0)
 	, pWinch(0)
+	, pStatus(0)
+	, statusRequest(0)
 {
 	logger = new Logger(logPath);
 	logger->info(this,"Startup");
@@ -32,11 +35,15 @@ Simulator::Simulator(const char* appName, const char* logPath, bool verbose)
 	commands = new P3DEventCommand(this);
 	fr = new IGCFlightRecorder(this);
 	pWinch = new Winch(this);
+	pStatus = new SimStatus(this); // after commands
+	statusRequest = new SimObjectDataRequest(this, pStatus, &userAircraft(), SIMCONNECT_PERIOD_VISUAL_FRAME, 0, 5); // every sixth frame
 }
 
 Simulator::~Simulator()
 {
 	logger->info(this,"Shutdown");
+	delete statusRequest;
+	delete pStatus;
 	delete pWinch;
 	delete fr;
 	delete commands;

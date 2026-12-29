@@ -21,5 +21,7 @@ private:
 	static int set(lua_State* L);
 	static int setGlobal(lua_State* L);
 	static int asTable(lua_State* L);
+	static int here(lua_State* L);
+	static int setWind(lua_State* L);
 };
 

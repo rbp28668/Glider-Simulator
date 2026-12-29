@@ -2,910 +2,83 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
-using LockheedMartin.Prepar3D.SimConnect;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using System.Runtime.InteropServices;
-
-
-//using System.Runtime.InteropServices;
 
 namespace CGC_Sim_IOS
 {
 
 
-    public enum DataRequestID
-    {
-        Weather_Data = 0,
-        Location_Data = 1,
-        Aircraft_Data = 2,
-    }
-
-    enum REQUESTS
-    {
-        REQUEST_4S,
-        REQUEST_SIMSTATE,
-    }
-
-    enum EVENTS
-    {
-        SIMSTART,
-        ONESEC,
-        FOURSECS,
-        SIMSTOP,
-        PAUSE,
-        PAUSE_TOGGLE, //set pause
-        ABORT, //Quit without message
-        CLOCK, //Hours of Local Time
-        CRASH_RESET,
-        SLEW,
-        SLEW_FREEZE,
-        SLEW_LEFT,
-        SLEW_RIGHT,
-        SLEW_AHEAD_PLUS,
-        SLEW_AHEAD_MINUS,
-        AXIS_SLEW_AHEAD_SET,
-        SLEW_HEADING_PLUS,
-        SLEW_HEADING_MINUS,
-        SLEW_ALTIT_PLUS,
-        SLEW_ALTIT_MINUS,
-        SLEW_ALTIT_UP_SLOW,
-        SLEW_ALTIT_DN_SLOW,
-        SLEW_ALTIT_UP_FAST,
-        SLEW_ALTIT_DN_FAST,
-        TOW_PLANE_REQUEST,
-        TOW_PLANE_RELEASE,
-        SITUATION_RESET,
-        SITUATION_SAVE,
-        FREEZE_LATITUDE_LONGITUDE_TOGGLE,
-    }
-
-    enum GROUP_IDS
-    {
-        GROUP_0,
-        GROUP_1,
-    }
-
-    enum MetarElementType
-    {
-        Station_ID,
-        Report_Type,
-        Auto,
-        Corrected,
-        DateTime,
-        Nil,
-        SurfaceWind,
-        SurfaceWindExtension,
-        WindsAloft,
-        WindsAloftExtension,
-        MinMaxWindDir,
-        Cavok,
-        Visibility,
-        RunwayVisualRange,
-        PresentConditions,
-        PartialObscuration,
-        SkyConditions,
-        SkyConditionsExtension,
-        Temperature,
-        TemperatureExtension,
-        Altimeter,
-        WindsToFollow,
-        Unknown,
-    }
-
-    enum DEFINITIONS
-    {
-        Struct1,
-    }
-
- 
-    // this is how you declare a data structure so that
-    // simconnect knows how to fill it/read it.
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
-    struct Struct1
-    {
-        // this is how you declare a fixed size string
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-        public String title;
-        public double latitude;
-        public double longitude;
-        public double altitude;
-        public double engines;
-        public double yawAngle;
-        public double yawString;
-        public double turnCoardinator;
-    };
-
-
+    // Starts and closes P3D. Everything else goes through P3DControl, see SimRestConnection.
     class Simulator
     {
+        private const string PROCESS_NAME = "Prepar3D";
+        // How long P3D is given to close by itself.
+        private static readonly TimeSpan CLOSING_TIME = TimeSpan.FromSeconds(10);
 
-        // User-defined win32 event 
-        const int WM_USER_SIMCONNECT = 0x0402;
-        #region Private Properties
-
-        private Process[] processes;
-        private string procName = "Prepar3D";
-        private static bool isP3DRunning = false;
-
-        private SimConnect simConnection = null;
-
-        private readonly Metar currentMetar = new Metar();
-
-        #endregion
-
-        #region Public Properties
-
-        /// <summary>
-        /// The Logic member
-        /// </summary>
-        public SimConnect SimConnection
+        public static bool IsP3DRunning
         {
-            get
-            {
-                return simConnection;
-            }
+            get { return Process.GetProcessesByName(PROCESS_NAME).Length > 0; }
         }
-
-        public bool IsP3DRunning
-        {
-            get
-            {
-                return isP3DRunning;
-            }
-        }
-
-        public bool IsPaused { get; set; } = false;
-
-        public int Engines { get; set; } = 0;
-
-        public Metar CurrentMetar
-        {
-            get
-            {
-                return currentMetar;
-            }
-        }
-
-        #endregion
-
-        // Whether P3D is ready to be connected to. This takes over a second if it isn't,
-        // so call it from a background thread.
-        public static bool IsAcceptingConnections()
-        {
-            try
-            {
-                using (new SimConnect("CGC_IOS_Test", IntPtr.Zero, 0, null, 0))
-                {
-                    return true;
-                }
-            }
-            catch (COMException)
-            {
-                return false;
-            }
-        }
-
-        public bool OpenSimConnection(IntPtr handle)
-        {
-            bool rc = false;
-            try
-            {
-                simConnection = new SimConnect("CGC_IOS", handle, WM_USER_SIMCONNECT, null, 0);
-                if (simConnection != null)
-                {
-                    rc = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                // We were unable to connect so let the user know why. 
-                System.Console.WriteLine("Sim Connect unable to connect to Prepar3D!\n\n{0}\n\n{1}",
-                                         ex.Message, ex.StackTrace);
-            }
-            return rc;
-        }
-
-
-        public void CloseSimConnection()
-        {
-            if (simConnection != null)
-            {
-                simConnection.Dispose();
-                simConnection = null;
-            }
-        }
-
 
         public void StartP3D(string initialScenario)
         {
-            if (isP3DRunning == false)
+            string args = "";
+            if (initialScenario != "")
             {
-                // Launch P3D
-                ProcessStartInfo start = new ProcessStartInfo();
-                // Do you want to show a console window?
-                start.WindowStyle = ProcessWindowStyle.Hidden;
-                start.CreateNoWindow = false;
-                start.FileName = StationSettings.P3DProgram;
-                if (initialScenario == "")
+                args = "-fxml: " + initialScenario;
+                if (initialScenario.Contains(" "))
                 {
-                    Process proc = Process.Start(start);
-                }
-                else
-                {
-                    string args = "-fxml: " + initialScenario;
-                    Process proc = Process.Start(start.FileName, args, null, null, null);
+                    args = "\"" + args + "\"";  // around all of it, as in the SDK documentation
                 }
             }
+            Process.Start(StationSettings.P3DProgram, args);
         }
 
-        public void KillP3D()
+        // Asks P3D to quit, through P3DControl. If that doesn't work, closes its window instead.
+        public async Task CloseP3D(SimRestConnection simRest)
         {
-            processes = Process.GetProcessesByName(procName);
-            foreach (Process proc in processes)
+            if (!IsP3DRunning) return;
+
+            if (await simRest.CMD_Close_P3D().ConfigureAwait(false))
             {
-                Process tempProc = Process.GetProcessById(proc.Id);
-                tempProc.CloseMainWindow();
-                //tempProc.WaitForExit();
-            }
-
-        }
-
-        public void WeatherRequest(float lat, float lng)
-        {
-            if (simConnection != null)
-            {
-                //simConnection.WeatherSetModeGlobal();
-                //simConnection.WeatherRequestObservationAtNearestStation(DataRequestID.Weather_Data, lat, lng);
-                //simConnection.WeatherRequestObservationAtStation(DataRequestID.Weather_Data,"GLOB");
-                simConnection.WeatherRequestInterpolatedObservation(DataRequestID.Weather_Data, lat, lng, 0.0f);
-                
-            }
-        }
-
-        public void WeatherSetWind()
-        {
-            try
-            {
-                string newMetar = CurrentMetar.MetarString;
-                string oldMetar = CurrentMetar.SetMetarString;
-                System.Console.WriteLine("Put New Weather Data: " + newMetar);
-                simConnection.WeatherSetObservation(10, newMetar);
-                /*  We need to set the same data at all the local metar stations !!!!!!!!!!!!!!!!!!!!!
-                 *  Check global again
-                 */
-            }
-            catch (Exception ex)
-            {
-                System.Console.WriteLine("Problem Setting Weather!\n\n{0}\n\n{1}",
-                                          ex.Message, ex.StackTrace);
-            }
-        }
-
-        #region Constructor / Destructor
-
-        public Simulator()
-        {
-        }
-
-        ~Simulator()
-        {
-            CloseSimConnection();
-        }
-
-
-        #endregion
-
-    }
-
-    class MetarElement
-    {
-
-        public MetarElementType ElementType { get; set; }
-
-        public string ElementTypeStr()
-        {
-            string str = "???";
-            switch (ElementType)
-            {
-                case (MetarElementType.Station_ID):
-                    str = "Station_ID";
-                    break;
-                case (MetarElementType.Report_Type):
-                    str = "Report_Type";
-                    break;
-                case (MetarElementType.Auto):
-                    str = "Auto";
-                    break;
-                case (MetarElementType.Corrected):
-                    str = "Corrected";
-                    break;
-                case (MetarElementType.DateTime):
-                    str = "DateTime";
-                    break;
-                case (MetarElementType.Nil):
-                    str = "Nil";
-                    break;
-                case (MetarElementType.SurfaceWind):
-                    str = "SurfaceWind";
-                    break;
-                case (MetarElementType.SurfaceWindExtension):
-                    str = "SurfaceWindExtension";
-                    break;
-                case (MetarElementType.WindsAloft):
-                    str = "WindsAloft";
-                    break;
-                case (MetarElementType.WindsAloftExtension):
-                    str = "WindsAloftExtension";
-                    break;
-                case (MetarElementType.MinMaxWindDir):
-                    str = "MinMaxWindDir";
-                    break;
-                case (MetarElementType.Cavok):
-                    str = "Cavok";
-                    break;
-                case (MetarElementType.Visibility):
-                    str = "Visibility";
-                    break;
-                case (MetarElementType.RunwayVisualRange):
-                    str = "RunwayVisualRange";
-                    break;
-                case (MetarElementType.PresentConditions):
-                    str = "PresentConditions";
-                    break;
-                case (MetarElementType.PartialObscuration):
-                    str = "PartialObscuration";
-                    break;
-                case (MetarElementType.SkyConditions):
-                    str = "SkyConditions";
-                    break;
-                case (MetarElementType.SkyConditionsExtension):
-                    str = "SkyConditionsExtension";
-                    break;
-                case (MetarElementType.Temperature):
-                    str = "Temperature";
-                    break;
-                case (MetarElementType.TemperatureExtension):
-                    str = "TemperatureExtension";
-                    break;
-                case (MetarElementType.Altimeter):
-                    str = "Altimeter";
-                    break;
-                case (MetarElementType.WindsToFollow):
-                    str = "WindsToFollow";
-                    break;
-                case (MetarElementType.Unknown):
-                    str = "Unknown";
-                    break;
-            }
-            return str;
-        }
-
-        protected string subString = "";
-
-        public virtual string SubString
-        {
-            get
-            {
-                if (ElementType == MetarElementType.Station_ID)
-                    return "GLOB";
-                else
-                    return subString;
-            }
-            set
-            {
-                if (ElementType == MetarElementType.Station_ID && value != "")
-                    subString = value.Substring(0, 4);
-                else
-                    subString = value;
-            }
-        }
-
-        public MetarElement(MetarElementType value, string str)
-        {
-            ElementType = value;
-            SubString = str;
-            if (ElementType != MetarElementType.SurfaceWind)
-                System.Console.WriteLine("MetarElement type : " + ElementTypeStr() + "  " + SubString);
-
-        }
-    }
-
-    class MetarWind : MetarElement
-    {
-        public string DirectionDescription { get; set; } = "";
-        public int Speed { get; set; } = 0;
-        public int Direction { get; set; } = 0;
-        public int Gust { get; set; } = 0;
-        public int DepthInMeters { get; set; } = 3000;
-        public string Units { get; set; } = "";
-        private List<String> extensions = new List<String>();
-        public string Turbulance { get; set; } = "";
-        public string Shear { get; set; } = "";
-
-        public string MetarString
-        {
-            get
-            {
-                return "XXXX";
-            }
-        }
-
-        public MetarWind(MetarElementType value, string str, string units) : base(value, str)
-        {
-            // parse the str for speed and direction
-            Direction = (int)Convert.ToInt32((str.Substring(0, 3)));
-            Speed = (int)Convert.ToInt32((str.Substring(3, 2)));
-            Units = units;
-
-            int i = 0;
-            i = str.IndexOf("G");
-            if ((i == 5) || (i == 6))
-            {
-                // has gusts
-                Gust = (int)Convert.ToInt32((str.Substring(i + 1, 2)));
-                Console.WriteLine("Gusts {0}", Gust);
-            }
-
-            i = str.IndexOf("&");
-            if (i >= 0)
-            {
-                Extension = str.Substring(i);
-            }
-            System.Console.WriteLine("MetarElement type : " + ElementTypeStr() + "  " + SubString);
-        }
-
-        public MetarWind(MetarElementType value, string str, int Speed, int Direction) : base(value, str)
-        {
-
-        }
-
-        public override string SubString
-        {
-            get
-            {
-                subString = Direction.ToString().PadLeft(3, '0');
-                subString += Speed.ToString().PadLeft(2, '0');
-                if (Gust != 0)
+                Stopwatch waiting = Stopwatch.StartNew();
+                while (waiting.Elapsed < CLOSING_TIME)
                 {
-                    subString += "G" + Gust.ToString().PadLeft(2, '0');
-                }
-                subString += Units;
-                subString += Extension;
-                return subString;
-            }
-
-            set
-            {
-                subString = value;
-            }
-        }
-
-        public string Extension
-        {
-            get
-            {
-                string value = "";
-                if (extensions.Count == 4)
-                {
-                    value += extensions[0];
-                    if (DepthInMeters > 0)
-                    {
-                        value += DepthInMeters.ToString();
-                    }
-                    else
-                    {
-                        value += extensions[1];
-                    }
-                    //value += extensions[2];
-                    //value += extensions[3];
-                    value += Turbulance;
-                    value += Shear;
-                }
-                else
-                {
-                    foreach (string item in extensions)
-                    {
-                        value += item;
-                    }
-                }
-                return value;
-            }
-            set
-            {
-                int i = value.IndexOf("&");
-                if (i >= 0)
-                {
-                    extensions.Add(value.Substring(0, 2));
-                    extensions.Add(value.Substring(2, value.Length - 4));
-                    string turbulance = value.Substring(value.Length - 2, 1);
-                    extensions.Add(turbulance);
-                    string shear = value.Substring(value.Length - 3, 1);
-                    extensions.Add(shear);
-                    Turbulance = turbulance;
-                    Shear = shear;
+                    await Task.Delay(500).ConfigureAwait(false);
+                    if (!IsP3DRunning) return;
                 }
             }
-        }
 
-    }
-
-    class Metar
-    {
-        private string setMetarString = "";
-        private string builtMetarString = "";
-        private List<string> currentMetarElements = new List<String>();
-        private List<MetarElement> metarElements = new List<MetarElement>();
-
-        public string SetMetarString
-        {
-            get { return setMetarString; }
-        } 
-
-        public string MetarString
-        {
-            get
+            Console.WriteLine("P3D didn't close, so closing its window");
+            foreach (Process process in Process.GetProcessesByName(PROCESS_NAME))
             {
-                builtMetarString = "";
-                // Build metar string from array of elements
-                int surfaceWindElements = 0;
-                //bool windsAloft = false;
-                foreach (var element in metarElements)
-                {
-                    // Discard all but the first Surface Wind elements.
-                    if (element.ElementType == MetarElementType.SurfaceWind)
-                    {
-                        if (surfaceWindElements == 0)
-                        {
-                            builtMetarString += element.SubString + " ";
-                            surfaceWindElements++;
-                        }
-                    }
-                    else if (element.ElementType != MetarElementType.WindsAloft &&
-                        element.ElementType != MetarElementType.WindsAloftExtension &&
-                        element.ElementType != MetarElementType.WindsToFollow)
-                    {
-                        builtMetarString += element.SubString + " ";
-                    }
-                }
-                builtMetarString.Trim();
-                return builtMetarString;
-            }
-            set
-            {
-                setMetarString = value;
-                // split into subsections
-
-                currentMetarElements.Clear();
-                char[] delimiterChars = { ' ' };
-                string[] words = setMetarString.Split(delimiterChars);
-                foreach (var entry in words)
-                {
-                    currentMetarElements.Add(entry);
-                    Console.WriteLine(entry);
-                }
-                ParseCurrentMetarElements();
-            }
-        }
-
-        private MetarWind GetFirstMetarWindElement()
-        {
-            if (metarElements.Count > 0)
-            {
-                foreach (var item in metarElements)
-                {
-                    if (item.ElementType == MetarElementType.SurfaceWind)
-                    {
-                        MetarWind mwItem = (MetarWind)item;
-                        return mwItem;
-                    }
-                }
-            }
-            return null;
-        }
-
-
-        public int SurfaceWindSpeed
-        {
-            get
-            {
-                int speed = 0;
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    speed = mwItem.Speed;
-                return speed;
-            }
-            set
-            {
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    mwItem.Speed = value;
-            }
-        }
-
-        public int SurfaceWindDirection
-        {
-            get
-            {
-                int direction = 0;
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    direction = mwItem.Direction;
-                return direction;
-            }
-            set
-            {
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    mwItem.Direction = value;
-            }
-        }
-
-        public int SurfaceWindGust
-        {
-            get
-            {
-                int gust = 0;
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    gust = mwItem.Gust;
-                return gust;
-            }
-            set
-            {
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    mwItem.Gust = value;
-            }
-        }
-
-        public string SurfaceWindTurbulance
-        {
-            get
-            {
-                string turbulance ="";
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    turbulance = mwItem.Turbulance;
-                return turbulance;
-            }
-            set
-            {
-                MetarWind mwItem = GetFirstMetarWindElement();
-                if (mwItem != null)
-                    mwItem.Turbulance = value;
-            }
-        }
-
-
-        private bool IsWindSpeedEntry(string entry, out string units)
-        {
-            bool bRc = false;
-            units = "";
-            // check for units
-            if ((entry.Contains("KT") || entry.Contains("MPS") || entry.Contains("KMH")))
-            {
-                int i = 0;
-                i = entry.IndexOf("KT");
-                if ((i == 4) || (i == 5) || (i == 8) || (i == 9))
-                {
-                    units = "KT";
-                    bRc = true;
-                }
-                else
-                {
-                    i = entry.IndexOf("MPS");
-                    if ((i == 4) || (i == 5) || (i == 8) || (i == 9))
-                    {
-                        units = "MPS";
-                        bRc = true;
-                    }
-                    else
-                    {
-                        i = entry.IndexOf("KMH");
-                        if ((i == 4) || (i == 5) || (i == 8) || (i == 9))
-                        {
-                            units = "KMH";
-                            bRc = true;
-                        }
-                    }
-                }
-            }
-            return bRc;
-        }
-
-
-        private void ParseCurrentMetarElements()
-        {
-            metarElements.Clear();
-            int numElements = currentMetarElements.Count;
-            bool bWindsToFollow = false;
-
-            if (numElements > 6)
-            {
-                int index = 0;
-                foreach (var entry in currentMetarElements)
-                {
-                    if (index == 0)
-                    {
-                        MetarElement item = new MetarElement(MetarElementType.Station_ID, entry);
-                        metarElements.Add(item);
-                        index++;
-                    }
-                    else
-                    {
-                        if (entry.Contains("METAR") || entry.Contains("SPECI"))
-                        {
-                            MetarElement item = new MetarElement(MetarElementType.Report_Type, entry);
-                            metarElements.Add(item);
-                            index++;
-                        }
-                        else
-                        {
-                            if (entry.Contains("AUTO"))
-                            {
-                                MetarElement item = new MetarElement(MetarElementType.Auto, entry);
-                                metarElements.Add(item);
-                                index++;
-                            }
-                            else
-                            {
-                                if (entry.Contains("COR"))
-                                {
-                                    MetarElement item = new MetarElement(MetarElementType.Corrected, entry);
-                                    metarElements.Add(item);
-                                    index++;
-                                }
-                                else
-                                {
-                                    if (entry.Contains("NIL"))
-                                    {
-                                        MetarElement item = new MetarElement(MetarElementType.Nil, entry);
-                                        metarElements.Add(item);
-                                        index++;
-                                    }
-                                    else
-                                    {
-                                        // test for windspeed
-                                        string units = "";
-                                        if (IsWindSpeedEntry(entry, out units))
-                                        {
-                                            MetarElement item = new MetarWind(MetarElementType.SurfaceWind, entry, units);
-                                            metarElements.Add(item);
-                                            index++;
-                                        }
-                                        else
-                                        {
-                                            if ((entry.Length == 7) && (entry.Substring(3, 1) == "V"))
-                                            {
-                                                MetarElement item = new MetarElement(MetarElementType.MinMaxWindDir, entry);
-                                                metarElements.Add(item);
-                                                index++;
-                                            }
-                                            else
-                                            {
-                                                if (entry.Contains("CAVOK"))
-                                                {
-                                                    MetarElement item = new MetarElement(MetarElementType.Cavok, entry);
-                                                    metarElements.Add(item);
-                                                    index++;
-                                                }
-                                                else
-                                                {
-                                                    if ((entry.Length == 6) && (entry.Substring(0, 1) == "A") || ((entry.Length == 6) && (entry.Substring(0, 1) == "Q")))
-                                                    {
-                                                        MetarElement item = new MetarElement(MetarElementType.Altimeter, entry);
-                                                        metarElements.Add(item);
-                                                        index++;
-                                                    }
-                                                    else
-                                                    {
-                                                        if (entry == "@@@")
-                                                        {
-                                                            MetarElement item = new MetarElement(MetarElementType.WindsToFollow, entry);
-                                                            metarElements.Add(item);
-                                                            bWindsToFollow = true;
-                                                            index++;
-                                                        }
-                                                        else
-                                                        {
-                                                            if (bWindsToFollow == false)
-                                                            {
-                                                                MetarElement item = new MetarElement(MetarElementType.Unknown, entry);
-                                                                metarElements.Add(item);
-                                                                index++;
-                                                            }
-                                                            else
-                                                            {
-                                                                MetarElement item = new MetarElement(MetarElementType.WindsAloft, entry);
-                                                                metarElements.Add(item);
-                                                                index++;
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    //                    System.Console.WriteLine("Index {0} ", index);
-                }
+                process.CloseMainWindow();
             }
         }
     }
-
 
     class SimRestConnection
     {
+        // Replies normally take a few milliseconds.
+        private static readonly TimeSpan REPLY_TIMEOUT = TimeSpan.FromSeconds(5);
+        // How long a command can wait for earlier ones before it's too late to be worth sending.
+        private static readonly TimeSpan MAX_WAIT = TimeSpan.FromSeconds(2);
+
         HttpClient client = new HttpClient();
-        private bool failedAltimeter = false;
-        private bool failedASI = false;
-        private bool failedPitot = false;
-        private bool failedElectrics = false;
-        private bool failedTurnCord = false;
+        private readonly object commandLock = new object();
+        private Task lastCommand = Task.CompletedTask;
+        private volatile bool answering = true;  // did P3DControl answer the last request?
 
-        #region Public Properties
-
-        public bool AltimeterFailed
-        {
-            get
-            {
-                return failedAltimeter;
-            }
-
-            set
-            {
-
-            }
-        }
-        public bool ASIFailed
-        {
-            get
-            {
-                return failedASI;
-            }
-
-            set
-            {
-
-            }
-        }
-
-        public bool ElectricsFailed
-        {
-            get
-            {
-                return failedElectrics;
-            }
-
-            set
-            {
-
-            }
-        }
-
-        public bool PitotFailed
-        {
-            get
-            {
-                return failedPitot;
-            }
-
-            set
-            {
-
-            }
-        }
-
-        #endregion
+        // Why there's no status, in words for the instructor.
+        public string StatusProblem { get; private set; } = "";
+        public bool OutOfDate { get; private set; } = false;    // P3DControl answers, but doesn't give a status
 
         public SimRestConnection()
         {
@@ -921,113 +94,144 @@ namespace CGC_Sim_IOS
 
         }
 
-        public async Task<dynamic> RunCmdAsync(string[] args)
+        // Sends a command: { handler, command, "name=value", ... }. Commands are sent one at a time in
+        // the order they were given, because separate web requests can overtake each other.
+        // Returns P3DControl's reply, or null if there wasn't one. The caller can ignore the result.
+        public Task<dynamic> RunCmdAsync(string[] args)
         {
-            string responseBody = "";
-            dynamic response = null; ;
-            if (args.Length < 2)
+            lock (commandLock)
             {
-                Console.WriteLine("Need to supply at least the command and its sub-command");
-                return response;
+                Task<dynamic> command = RunAfter(lastCommand, args);
+                lastCommand = command;
+                return command;
             }
+        }
 
-            // Call asynchronous network methods in a try/catch block to handle exceptions. 
-            try
+        private async Task<dynamic> RunAfter(Task previous, string[] args)
+        {
+            Stopwatch waiting = Stopwatch.StartNew();
+            await previous.ConfigureAwait(false);  // never fails, as Send catches everything
+            if (waiting.Elapsed > MAX_WAIT)
             {
-                // This just builds up the full URL from bits on the command line as a convenience. 
-                string url = StationSettings.P3DControlUrl;
-                int index = 0;
-                url += args[index++];
-                url += "/";
-                url += args[index++];
+                // P3DControl stopped answering for a while. Don't send it a backlog of old button presses.
+                Console.WriteLine("Too late to send " + string.Join("/", args.Take(2)));
+                return null;
+            }
+            return await Send(args, true).ConfigureAwait(false);
+        }
 
-                if (args.Length > 2)
+        // Asks for information, without waiting for any commands. For things that are read regularly
+        // or slowly, where the order doesn't matter.
+        public Task<dynamic> QueryAsync(string[] args)
+        {
+            return Send(args, false);
+        }
+
+        private async Task<dynamic> Send(string[] args, bool isCommand)
+        {
+            string name = string.Join("/", args.Take(2));
+            using (var timeout = new CancellationTokenSource(REPLY_TIMEOUT))
+            {
+                try
                 {
-                    url += "?";
-                    url += WebUtility.HtmlEncode(args[index++]);
+                    dynamic response;
+                    using (HttpResponseMessage reply = await client.GetAsync(BuildUrl(args), timeout.Token).ConfigureAwait(false))
+                    {
+                        reply.EnsureSuccessStatusCode();
+                        response = JsonConvert.DeserializeObject(await reply.Content.ReadAsStringAsync().ConfigureAwait(false));
+                    }
+                    answering = true;
+                    if (isCommand && response != null && (string)response.status != "OK")
+                    {
+                        Console.WriteLine("P3DControl refused " + name + ": " + (string)response.reason);
+                    }
+                    return response;
                 }
-
-                while (index < args.Length)
+                catch (Exception ex)
                 {
-                    url += "&";
-                    //url += WebUtility.UrlEncode(args[index++]);
-                    url += WebUtility.HtmlEncode(args[index++]);
+                    // Queries repeat several times a second, so only report the first failure.
+                    if (isCommand || answering)
+                    {
+                        string reason = ex is OperationCanceledException ? "no reply in time" : ex.Message;
+                        Console.WriteLine("P3DControl didn't do " + name + ": " + reason);
+                    }
+                    answering = false;
+                    return null;
                 }
-                // replace spaces by %20
-                url = url.Replace(" ", "%20");
-                // Should have a complete URL with all the parameters 
-                //Console.WriteLine(url);
-
-
-                responseBody = await Run(url);//.Result; 
-
-                //Console.WriteLine(responseBody);
-
-                response = parseResult(responseBody);
-
             }
-            catch (HttpRequestException e)
+        }
+
+        // P3DControl only decodes values, so only they are encoded.
+        private static string BuildUrl(string[] args)
+        {
+            if (args.Length < 2) throw new ArgumentException("Need at least a handler and a command");
+            string url = StationSettings.P3DControlUrl + args[0] + "/" + args[1];
+            string separator = "?";
+            foreach (string parameter in args.Skip(2))
             {
-                Console.WriteLine("\nException Caught!");
-                Console.WriteLine("Message :{0} ", e.Message);
+                int equals = parameter.IndexOf('=');
+                if (equals < 0) throw new ArgumentException("Parameter should be name=value: " + parameter);
+                url += separator + parameter.Substring(0, equals + 1) + Uri.EscapeDataString(parameter.Substring(equals + 1));
+                separator = "&";
             }
-            return response;
+            return url;
         }
 
-        dynamic parseResult(string json)
+        // Runs a command and returns whether P3DControl accepted it. If not, the reason has been logged.
+        private async Task<bool> Accepted(params string[] cmd)
         {
-            dynamic data = JsonConvert.DeserializeObject(json);
-            bool isOK = data.status == "OK";
-            if (isOK)
+            JObject response = (await RunCmdAsync(cmd)) as JObject;
+            return response != null && (string)response["status"] == "OK";
+        }
+
+        // Sends a P3D event to the user's aircraft.
+        public Task<bool> CMD_Event(string name)
+        {
+            return Accepted("cmd", name);
+        }
+
+        // File names are relative to P3D's documents folder. The extension is optional.
+        public Task<bool> CMD_Scenario_Load(string file)
+        {
+            return Accepted("scenario", "load", "file=" + file);
+        }
+
+        public Task<bool> CMD_Scenario_Save(string file, string title)
+        {
+            return Accepted("scenario", "save", "file=" + file, "title=" + title);
+        }
+
+        // Tells P3D to quit. Doesn't wait for other commands, as they don't matter any more.
+        public async Task<bool> CMD_Close_P3D()
+        {
+            string[] cmd = { "cmd", "ABORT" };
+            JObject response = (await QueryAsync(cmd).ConfigureAwait(false)) as JObject;
+            return response != null && (string)response["status"] == "OK";
+        }
+
+        // Lists the scenarios or scripts (the handler) whose names start with the filter. The list is empty
+        // if P3DControl couldn't read them. Returns null if there was no reply.
+        public async Task<JArray> CMD_List(string handler, string filter)
+        {
+            string[] cmd = { handler, "list", "filter=" + filter };
+            JObject response = (await QueryAsync(cmd)) as JObject;
+            if (response == null) return null;
+            if ((string)response["status"] != "OK")
             {
-                // do something creative here.... 
+                Console.WriteLine("Unable to list the " + handler + "s: " + (string)response["reason"]);
             }
-            return data;
-            
-        }
-
-        // This is the key bit that actually calls the web API - assuming it's 
-        // given a properly formed url that matches the web api. 
-        // Note async nature. 
-        async Task<string> Run(string url)
-        {
-            HttpResponseMessage response = await client.GetAsync(url);
-            response.EnsureSuccessStatusCode();
-            string responseBody = await response.Content.ReadAsStringAsync();
-            // Above three lines can be replaced with new helper method below 
-            // string responseBody = await client.GetStringAsync(uri); 
-            return responseBody;
-        }
-
-        public void CMD_Pause()
-        {
-
-            string[] cmd = { "cmd", "pause_toggle"};
-            dynamic response = RunCmdAsync(cmd);
-            ////RunAsync().GetAwaiter().GetResult(); 
-            //string[] cmd2 = { "scenario", "list" }; 
-            //RunCmdAsync(cmd2); 
-            //string[] cmd3 = { "position", "up?feet=2000" }; 
-            //RunCmdAsync(cmd3); 
-            //string[] cmd3 = { "traffic", "launch" };
-            //RunCmdAsync(cmd3);
-        }
-
-        public void CMD_Freeze_Lat_Long()
-        {
-            string[] cmd = { "cmd", "FREEZE_LATITUDE_LONGITUDE_SET" };
-            RunCmdAsync(cmd);
+            return response["entries"] as JArray ?? new JArray();
         }
 
         public void CMD_Position_Back(int count=10)
         {
-            string[] cmd = { "position", "back?count="+count.ToString() };
+            string[] cmd = { "position", "back", "count=" + count.ToString() };
             RunCmdAsync(cmd);
         }
 
         public void CMD_Position_Set(int count = 1)
         {
-            string[] cmd = { "position", "set?count=" + count.ToString() };
+            string[] cmd = { "position", "set", "count=" + count.ToString() };
             RunCmdAsync(cmd);
         }
 
@@ -1051,13 +255,68 @@ namespace CGC_Sim_IOS
             RunCmdAsync(cmd);
         }
 
+        // Returns null if P3DControl didn't give one. StatusProblem then says why.
+        public async Task<SimStatus> CMD_Sim_Status()
+        {
+            try
+            {
+                string[] cmd = { "sim", "status" };
+                JObject response = await QueryAsync(cmd);
+                if (response == null)
+                {
+                    StatusProblem = "P3DControl isn't answering.";
+                    OutOfDate = false;
+                    return null;
+                }
+                if ((string)response["status"] == "OK")
+                {
+                    OutOfDate = false;
+                    return new SimStatus(response);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Sim status: " + ex.Message);
+            }
+            StatusProblem = "P3DControl is out of date.";  // it doesn't know the command, or left something out
+            OutOfDate = true;
+            return null;
+        }
+
+        // Returns null if P3DControl couldn't get it.
+        public async Task<SurfaceWind> CMD_Weather_Here()
+        {
+            try
+            {
+                string[] cmd = { "weather", "here" };
+                JObject response = await QueryAsync(cmd);
+                return (response != null && (string)response["status"] == "OK") ? new SurfaceWind(response) : null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Wind: " + ex.Message);
+                return null;
+            }
+        }
+
+        // Sets the surface wind everywhere, and removes any winds aloft. Leaves the turbulence as it is if null.
+        public Task<bool> CMD_Weather_Set_Wind(int direction, int speed, int gust, string turbulence)
+        {
+            List<string> cmd = new List<string> { "weather", "set_wind", "direction=" + direction, "speed=" + speed, "gust=" + gust };
+            if (turbulence != null)
+            {
+                cmd.Add("turbulence=" + turbulence);
+            }
+            return Accepted(cmd.ToArray());
+        }
+
         // Returns null if there was no reply from P3DControl.
         public async Task<WinchStatus> CMD_Winch_Status()
         {
             try
             {
                 string[] cmd = { "winch", "status" };
-                JObject response = await RunCmdAsync(cmd);
+                JObject response = await QueryAsync(cmd);
                 return (response != null && (string)response["status"] == "OK") ? new WinchStatus(response) : null;
             }
             catch (Exception ex)
@@ -1089,7 +348,7 @@ namespace CGC_Sim_IOS
             try
             {
                 string[] cmd = { "position", "available" };
-                dynamic response = await RunCmdAsync(cmd);
+                dynamic response = await QueryAsync(cmd);
                 Newtonsoft.Json.Linq.JObject jRep = response;
                 if (jRep.Count > 0)
                 {
@@ -1114,31 +373,6 @@ namespace CGC_Sim_IOS
             catch (Exception ex)
             {
             }
-        }
-
-        public async Task<bool> Get_Failure_States()
-        {
-            bool changed = false;
-            try
-            {
-                string[] cmd = { "failures", "current" };
-                dynamic response = await RunCmdAsync(cmd);
-                Newtonsoft.Json.Linq.JObject jRep = response;
-                if (jRep.Count > 0)
-                {
-                    string val1 = (string)jRep["status"];
-                    failedAltimeter = (bool)jRep["altimeter"];
-                    failedASI = (bool)jRep["airspeed"];
-                    failedPitot = (bool)jRep["pitot"];
-                    failedElectrics = (bool)jRep["electrical"];
-                    failedTurnCord = (bool)jRep["turn_coordinator"];
-                    changed = true;
-                }
-            }
-            catch (Exception ex)
-            {
-            }
-            return changed;
         }
 
     }

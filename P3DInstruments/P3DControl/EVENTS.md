@@ -71,7 +71,7 @@ while true do
 end
 ```
 
-- Also `sim.hasMessage()`, `sim.sleep(ms)` and `sim.now()` (ms).
+- Also `sim.hasMessage()`, `sim.sleep(ms)`, `sim.now()` (ms) and `sim.status()` (see [Sim status](#sim-status)).
 - Only the event's name arrives, not its data. `Pause` arrives for both pausing and unpausing; use `Paused` and `Unpaused`.
 - Scheduled events can be about 100 ms late.
 - Scripts can't listen for key events such as `TOW_PLANE_RELEASE`.
@@ -94,24 +94,61 @@ end
 | `record` | `record`, `play`, `stop`, `analyse`, `list` | the same |
 | `scenario` | `load`, `save`, `list` | the same |
 | `script` | `list`, `run` | none |
+| `sim` | `status` | `status`, and the functions under [Waiting](#waiting) |
 | `thermal` | `drop` | the same |
 | `traffic` | `launch`, `aircraft` | the same |
 | `tug` | `steer` (`speed`, `heading`), `wave`, `waggle`, any listed event | `setDesiredSpeed`, `setDesiredHeading`, `waveOff`, `waggle`, `sendCommand`, `hasReleased` and getters |
 | `winch` | `status`, `launch`, `release`, `power`, `fade`, `wing_drop` | `status`, `launch`, `release`, `setPower`, `fade`, `dropWing` |
-| `weather` | `themes`, `theme`, `set`, `update`, `stations` and others | similar, in camelCase |
+| `weather` | `here`, `set_wind` (see [Wind](#wind)), `themes`, `theme`, `set`, `update`, `stations` and others | similar, in camelCase |
 
 The Lua names are registered at the top of each `*Scripting.cpp`; the HTTP commands are in `run()` in each `*MessageHandler.cpp`.
 
 ## What the instructor station does now
 
-It uses both routes:
+Everything goes through P3DControl. The station only starts P3D itself, as P3DControl isn't running until then.
 
-- **Directly through SimConnect:** pause, slew, `TOW_PLANE_REQUEST`, `TOW_PLANE_RELEASE`, `SITUATION_RESET`. Mapped in `InitSimConnectionEvents` and sent with `SendEvent`, both in `MainWindow.xaml.cs`.
-- **Through P3DControl:** `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs`. It takes `{ handler, command, "name=value", ... }`. Used for position, failures, weather, traffic, the tug, the winch and scripts.
+- **Sending:** `SendEvent("PAUSE_ON")` in `MainWindow.xaml.cs` sends an event. Everything goes through `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs`, which takes `{ handler, command, "name=value", ... }`.
+- **Closing P3D:** `cmd/ABORT`. If that is refused, or P3D is still running after 10 seconds, it closes P3D's window.
 
-It lists scripts by reading the folder itself (`LuaScriptManager.cs`), taking only names like `IOS_<type>_<description>.lua`. Only `IOS_Aerotow_...` scripts appear in the aerotow list (`Button_Request_Aerotow_Click` in `MainWindow.xaml.cs`).
+It asks for `sim/status` 6 times a second, and works out what has changed from that.
 
-`RunCmdAsync` uses `HtmlEncode`, not URL encoding, so a value containing `&`, `%`, `+` or `#` arrives wrong.
+It gets `scenario/list` and `script/list` each time it connects (`LoadLists`), taking only scripts with names like `IOS_<type>_<description>.lua`. Only `IOS_Aerotow_...` scripts appear in the aerotow list (`Button_Request_Aerotow_Click` in `MainWindow.xaml.cs`).
+
+`RunCmdAsync` sends commands one at a time in order, and drops any that have waited more than 2 seconds for earlier ones. `QueryAsync` is for reading information, and doesn't wait for commands. Both encode the values, give up after 5 seconds, and return null if there was no reply.
+
+## Sim status
+
+`sim/status`, or `sim.status()` in Lua, reports the state of P3D and the user's aircraft. Added on 29 December 2026 and tested against a fake SimConnect, but not yet in P3D.
+
+```json
+{"status":"OK","running":true,"paused":false,"crashed":false,"slewing":false,
+ "engines":0,"on_ground":true,"on_tow":false,
+ "airspeed":0,"altitude":254,"latitude":52.18,"longitude":-0.11,
+ "failures":{"airspeed":0,"altimeter":0,"electrical":0,"pitot":0,"turn_coordinator":0},
+ "resets":0}
+```
+
+- **Units:** knots, feet and degrees. These update once a second; `slewing` and `engines` update several times a second.
+- **`running`** is false while P3D is loading a scenario or showing its menus.
+- **`resets`** goes up when the scenario is reset, from P3D or by `SITUATION_RESET`, and when P3D finishes resetting after a crash. Compare it with the last value to notice a reset. It starts again from 0 with P3DControl.
+- **`failures`** are 0 for working, 1 for failed and 2 for blank. They only show what was set through P3DControl (see the last section).
+- **In Lua** the names are `onGround`, `onTow` and `turnCoordinator`, and there's no `status` field.
+
+## Wind
+
+Added on 29 December 2026 and tested against a fake SimConnect, but not yet in P3D.
+
+| HTTP (after `/p3dapi/`) | Lua | What it does |
+|---|---|---|
+| `weather/here` | `weather.here()` | Surface wind at the user's aircraft: `direction`, `speed`, `gust` and `turbulence` |
+| `weather/set_wind?direction=270&speed=10&gust=15&turbulence=L` | `weather.setWind(270, 10, 15, "L")` | Sets the surface wind everywhere |
+
+- **Units:** knots, and degrees that the wind blows from. `direction` is 0 if it's variable, and `gust` is 0 if there are no gusts.
+- **Turbulence** is `N` (none), `L` (light), `M` (moderate), `H` (heavy) or `S` (severe).
+- **Optional when setting:** `gust` (none if left out), `turbulence` (unchanged if left out) and `seconds`, the time the change takes (10 if left out, and the fifth argument in Lua).
+- **Setting the wind removes the winds aloft.** The surface wind then applies up to 3000 m. The rest of the weather is copied from the aircraft's position to the global weather.
+- **Failures:** HTTP gives `FAILED` and a `reason`. In Lua, `here` returns `nil, reason` and `setWind` returns `false, reason`.
+- **Waiting:** both ask P3D for the weather and wait up to a second. Other web requests wait behind them. They always fail in the `-script` startup script, as P3D's replies aren't read until it has finished.
 
 ## Winch control
 
@@ -163,8 +200,6 @@ The DLL's own property events (`WinchPowerUp`, `CableReleasePull` and so on) are
 
 | Problem | Where |
 |---|---|
-| A `value` that isn't a number, such as `value=abc`, throws an exception nothing catches, which should end P3DControl. Other numeric parameters do the same. | `APIParameters.cpp:115` |
-| `script/run` replies "OK" even if a threaded script has a syntax error. The message only goes to the console. | `LuaThread.cpp:27` |
-| After such an error the thread object is deleted while the cleanup thread still lists it, which could crash. | `LuaThread.cpp:10`, `:33` |
+| If a threaded script fails while running, the message only goes to the console. A syntax error is reported in the reply. | `LuaThread.cpp`, `run()` |
+| Failures set in P3D itself don't show in `failures/current` or `sim/status`. `onData` has different parameters from the one in `SimObjectData`, so it's never called. | `Failures.cpp:22` |
 | Two scheduled events for the same millisecond: the second is lost. | `Lua.cpp:307` |
-| With no scripts running, the cleanup thread appears to loop without pausing, using a processor core. | `Lua.cpp:391` |
