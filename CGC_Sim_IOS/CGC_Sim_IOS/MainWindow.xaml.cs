@@ -113,7 +113,7 @@ namespace CGC_Sim_IOS
         private List<TrafficHeight> trafficHeights = new List<TrafficHeight>();
         private List<TrafficHeading> trafficHeadings = new List<TrafficHeading>();
         private List<WeatherTheme> weatherThemes = new List<WeatherTheme>();
-        private List<WeatherTurbulance> weatherTurbulances = new List<WeatherTurbulance>();
+        private List<WeatherTurbulence> weatherTurbulences = new List<WeatherTurbulence>();
 
         private bool updatingWeatherControls = false;
         private int windVersion = 0;    // changes when the wind is asked for or altered, so that late replies can be ignored
@@ -185,15 +185,15 @@ namespace CGC_Sim_IOS
             }
 
 
-            weatherTurbulances.Add(new WeatherTurbulance("N"));
-            weatherTurbulances.Add(new WeatherTurbulance("L"));
-            weatherTurbulances.Add(new WeatherTurbulance("M"));
-            weatherTurbulances.Add(new WeatherTurbulance("H"));
-            weatherTurbulances.Add(new WeatherTurbulance("S"));
+            weatherTurbulences.Add(new WeatherTurbulence("N"));
+            weatherTurbulences.Add(new WeatherTurbulence("L"));
+            weatherTurbulences.Add(new WeatherTurbulence("M"));
+            weatherTurbulences.Add(new WeatherTurbulence("H"));
+            weatherTurbulences.Add(new WeatherTurbulence("S"));
 
-            comboWindTurbulance.ItemsSource = weatherTurbulances;
-            comboWindTurbulance.DisplayMemberPath = "Description";
-            comboWindTurbulance.SelectedValuePath = "MetarLetter";
+            comboWindTurbulence.ItemsSource = weatherTurbulences;
+            comboWindTurbulence.DisplayMemberPath = "Description";
+            comboWindTurbulence.SelectedValuePath = "MetarLetter";
             comboAerotows.ItemsSource = luaScriptManager.AerotowScriptFiles;
             comboAerotows.DisplayMemberPath = "Description";
             comboAerotows.SelectedValuePath = "FileName";
@@ -781,7 +781,7 @@ namespace CGC_Sim_IOS
             int version = ++windVersion;
             Button_Set_Weather.IsEnabled = false;
             bool accepted = await simRest.CMD_Weather_Set_Wind((int)sldWind_0_Dir.Value, (int)sldWind_0_Spd.Value,
-                (int)sldWind_0_Gst.Value, (string)comboWindTurbulance.SelectedValue);
+                (int)sldWind_0_Gst.Value, (string)comboWindTurbulence.SelectedValue);
             if (!accepted && version == windVersion)
             {
                 Button_Set_Weather.IsEnabled = true;    // so that it can be tried again
@@ -794,7 +794,7 @@ namespace CGC_Sim_IOS
             sldWind_0_Dir.Value = wind.Direction;
             sldWind_0_Spd.Value = wind.Speed;
             sldWind_0_Gst.Value = Math.Max(wind.Gust, wind.Speed);
-            comboWindTurbulance.SelectedValue = wind.Turbulence;
+            comboWindTurbulence.SelectedValue = wind.Turbulence;
             updatingWeatherControls = false;
         }
 
@@ -832,7 +832,7 @@ namespace CGC_Sim_IOS
             WindAltered();
         }
 
-        private void ComboWindTurbulance_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void ComboWindTurbulence_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             WindAltered();
         }
@@ -1437,7 +1437,7 @@ namespace CGC_Sim_IOS
     }
 
 
-    public class WeatherTurbulance
+    public class WeatherTurbulence
     {
         public string Description
         {
@@ -1471,7 +1471,7 @@ namespace CGC_Sim_IOS
 
         public string MetarLetter { get; set; }
 
-        public WeatherTurbulance(string metarLetter)
+        public WeatherTurbulence(string metarLetter)
         {
             MetarLetter = metarLetter;
         }
