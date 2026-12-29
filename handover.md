@@ -1,6 +1,6 @@
 # Handover: ASK21 winch DLL
 
-State at 28 December 2026, branch `winch-pdk`.
+State at 29 December 2026, branch `winch-pdk`.
 
 The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObject (`ASK21_Winch.dll`), instead of driving the aircraft from outside with `P3DWinch`. The DLL now loads, flies, takes the pilot's controls and can run a winch launch.
 
@@ -10,9 +10,10 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - The instrument readings are written and pass in the harness. They haven't been tried in P3D.
 - Limit and crash detection is written and passes in the harness. It hasn't been tried in P3D.
-- Limit and crash detection and everything before it is committed on `winch-pdk` and pushed, up to `896ce0c`.
-- The drag has been tuned to the flight manual's polar and the wing sections corrected. It's committed but not pushed, and hasn't been tried in P3D.
-- `ASK21_Winch.dll` in `x64\Debug` was last built at 09:56 on 28 December, after step 5. It needs rebuilding to get step 6, the instrument readings, crash detection and the drag tuning.
+- Limit and crash detection and everything before it is committed on `winch-pdk` and pushed.
+- The drag has been tuned to the flight manual's polar and the wing sections corrected. It's committed and pushed, but hasn't been tried in P3D.
+- The pause at the start of a launch in the DLL has been removed: the 4 second settling wait is skipped and the silence at the start of the three sound files is trimmed. It passes in the harness but hasn't been timed in P3D.
+- `ASK21_Winch.dll` in `x64\Debug` was last built at 21:23 on 28 December. It needs rebuilding to remove the launch pause.
 
 ### What has been confirmed in P3D
 
@@ -47,6 +48,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 
 - **Shared launch code:** `LaunchController` now lives only in `FlightModel`. It reports through the `LaunchAnnouncer` interface, implemented by `SimConnectAnnouncer` in `P3DWinch` (text and `.m4a`) and `PdkAnnouncer` in the DLL (`.wav` through P3D's sound service).
 - **Cable release:** one control does both jobs. When parked, pull and let go to launch. During a launch, pull to drop the cable. Letting go after an abort doesn't relaunch.
+- **Launch timing in the DLL:** "cable on" as soon as the release is let go, wings level from 3 s, "take up slack" at 5 s and "all out" at 10 s. `P3DWinch` starts with a 4 second wait for the glider to settle after it takes control, so everything is 4 s later there.
 - **Launch in the DLL:** timed by simulated time, so it pauses with the sim. Slew or repositioning cancels it.
 - **Properties:** `LaunchStage` (0-6, see `LaunchController::Stage`), `CableTensionNewtons` and `WinchPower` (0-1).
 - **Reported tension:** `winch.cpp` now reports zero tension when the throttle is closed.

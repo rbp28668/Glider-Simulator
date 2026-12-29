@@ -69,7 +69,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     ControlInputs m_controls; // pilot's inputs, set by P3D events and passed to the flight model on each update.
     bool m_wheelBrakeButton = false; // true while the wheel brake button is held.
     PdkAnnouncer m_announcer;     // must be before m_launcher, which uses it.
-    LaunchController m_launcher{ &m_announcer, &m_flightModel }; // runs the winch launch sequence.
+    LaunchController m_launcher{ &m_announcer, &m_flightModel, 0.0f }; // runs the winch launch sequence. No settling: the glider is already parked.
     double m_launchTime = 0;      // simulated seconds since the launch started.
     V3d<NumberT> m_feltForce{ 0, 0, -9.81 }; // smoothed specific force (m/s^2, body axes) for the ball, G and vario.
     LimitMonitor m_limits;        // overspeed, G and crash detection.

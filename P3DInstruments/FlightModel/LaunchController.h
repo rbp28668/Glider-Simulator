@@ -43,7 +43,7 @@ private:
 
 	Stage stage = Stage::IDLE;
 
-	const float SETTLE_TIME = 4.0f;    // time to settle after control passes to this.
+	const float settleTime;    // time to settle after control passes to this.
 	const float CABLE_ON_TIME = 3.0f;    // Initial verify cable on.
 	const float WINGS_LEVEL_TIME = 2.0f; // Time to go to wings level (s)
 	const float UP_SLACK_TIME = 5.0f;  // Time to wait whilst up-slack
@@ -61,8 +61,12 @@ private:
 
 
 public:
+	// Seconds to let the glider settle when a launch takes over control of it from P3D.
+	static constexpr float DEFAULT_SETTLE_TIME = 4.0f;
+
 	// pAnnouncer can be null if there is no way of telling the pilot what is happening.
-	LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation);
+	// settleTime can be 0 if the simulation is already flying the glider.
+	LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation, float settleTime = DEFAULT_SETTLE_TIME);
 	bool launch(float time);
 	void tick(float time);
 	bool isLaunching() const { return inProgress; }

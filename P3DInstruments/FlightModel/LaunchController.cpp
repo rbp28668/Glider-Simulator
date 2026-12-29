@@ -44,9 +44,10 @@ void LaunchController::playSound(const char* name)
 	if (pAnnouncer) pAnnouncer->playSound(name);
 }
 
-LaunchController::LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation)
+LaunchController::LaunchController(LaunchAnnouncer* pAnnouncer, Simulation* pSimulation, float settleTime)
 	: pAnnouncer(pAnnouncer)
 	, pSimulation(pSimulation)
+	, settleTime(settleTime)
 {
 }
 
@@ -82,7 +83,7 @@ void LaunchController::tick(float time)
 
 	switch (stage) {
 	case Stage::SETTLE:
-		if (dt < SETTLE_TIME) {
+		if (dt < settleTime) {
 			// NOP
 		}
 		else {
