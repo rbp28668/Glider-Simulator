@@ -229,7 +229,7 @@ NumberT LaunchController::fadedThrottle(NumberT time) const
 }
 
 void LaunchController::dropWing(NumberT startTime, bool rollRight) {
-	NumberT tipForce = 20; // Newtons
+	NumberT tipForce = 80; // Newtons. Enough to put the tip on the ground in a 10 kt headwind.
 	
 	auto rollBias = (rollRight) ? 8.5 * tipForce : 8.5 * -tipForce; // apply force at wingtip.
 	pSimulation->setRollBias(rollBias);
