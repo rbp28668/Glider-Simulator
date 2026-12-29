@@ -426,7 +426,7 @@ HRESULT WinchableGlider::SetMainMinMaxSimRates(__in  float  fMinSimRate, __in  f
 
 // IAircraftServiceV01::GetIndicatedAirspeed
 float WinchableGlider::GetIndicatedAirspeed() const  { 
-    return m_flightModel.getIndicatedAirspeed() * METRES_TO_FEET;
+    return float(m_flightModel.getIndicatedAirspeed() * METRES_TO_FEET);
 };  
 
 

@@ -128,8 +128,8 @@ public:
     // Winch throttle, 0 to 1. The winch keeps its last setting after release, so only report it while the cable is on.
     double GetWinchPower()      const { return m_flightModel.is_winch_engaged() ? m_flightModel.get_winch_throttle() : 0.0; }
 
-    float  GetAlpha()           const { return m_flightModel.get_state().AngleOfAttack(); }
-    float  GetBeta()            const { return m_flightModel.get_state().SideslipAngle(); }
+    float  GetAlpha()           const { return (float) m_flightModel.get_state().AngleOfAttack(); }
+    float  GetBeta()            const { return (float) m_flightModel.get_state().SideslipAngle(); }
     // Instruments. Signs are P3D's: nose up is negative pitch and right bank is negative bank.
     double GetTrueAirspeed()    const; // ft/s
     double GetKohlsman()        const; // mb
@@ -145,7 +145,7 @@ public:
     // Limits. The record starts again with each launch.
     const LimitMonitor& GetLimits() const { return m_limits; }
 
-    float  GetTotalVelocity()   const { return m_flightModel.getTotalVelocity(); }
+    float  GetTotalVelocity()   const { return (float) m_flightModel.getTotalVelocity(); }
     bool   IsOnGround()         const { return m_flightModel.is_on_ground(); }
 
     static WorldConstants& getWorldConstants() { return ms_WorldConstants; }
