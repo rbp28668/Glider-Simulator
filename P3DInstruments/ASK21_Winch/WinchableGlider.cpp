@@ -2,6 +2,7 @@
 
 
 #include "WinchableGlider.h"
+#include "WinchRemote.h"
 
 static const double GRAVITY = 9.81; // m/s^2, as in the flight model
 
@@ -285,6 +286,11 @@ HRESULT  WinchableGlider::Init() {
 // ISimObjectV440::DeInit
 // Can be used to release inter-system references prior to the object being destroyed.
 HRESULT  WinchableGlider::DeInit() {
+    if (m_remoteControlled)
+    {
+        WinchRemote::instance().clear();
+        m_remoteControlled = false;
+    }
     if (m_pSimulation) { // May not exist if Init failed
         m_pSimulation->Release();
         m_pSimulation = 0;
@@ -514,6 +520,77 @@ bool WinchableGlider::IsReadyToLaunch() const
     return m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0; // m/s
 }
 
+// As above, and nothing else is going on.
+bool WinchableGlider::CanLaunch() const
+{
+    return IsReadyToLaunch() && !m_launcher.isLaunching() && !IsExternallyPositioned(m_pBaseObject->GetMode());
+}
+
+// Put the cable on and start a launch, if parked.
+bool WinchableGlider::StartLaunch()
+{
+    m_launchArmed = false;
+    if (!CanLaunch())
+    {
+        return false;
+    }
+    m_launchTime = 0;
+    m_launcher.launch(0);
+    m_limits.clear_record(); // new flight
+    return true;
+}
+
+// Commands from P3DControl. The other end checks most of them so that it can tell the instructor
+// why one can't be done, but its information is slightly old so everything is checked here too.
+void WinchableGlider::HandleRemoteCommands()
+{
+    WinchRemote::Request request;
+    while (WinchRemote::instance().take(request))
+    {
+        switch (request.command)
+        {
+        case WinchProtocol::Command::LAUNCH:
+            StartLaunch();
+            break;
+        case WinchProtocol::Command::RELEASE:
+            CancelLaunch();
+            break;
+        case WinchProtocol::Command::SET_POWER:
+            m_launcher.setPower(request.data / 100.0);
+            break;
+        case WinchProtocol::Command::FADE:
+            if (request.data > 0)
+            {
+                m_launcher.startPowerFade(m_launchTime, request.data);
+            }
+            else
+            {
+                FadeWinchPower();
+            }
+            break;
+        case WinchProtocol::Command::WING_DROP_LEFT:
+            DropWing(false);
+            break;
+        case WinchProtocol::Command::WING_DROP_RIGHT:
+            DropWing(true);
+            break;
+        }
+    }
+}
+
+void WinchableGlider::PublishRemoteStatus()
+{
+    WinchProtocol::Status status{};
+    status.available = 1;
+    status.stage = static_cast<int32_t>(m_launcher.getStage());
+    status.ready = CanLaunch() ? 1 : 0;
+    status.power = m_launcher.getPower();
+    status.throttle = GetWinchPower();
+    status.tension = GetCableTension();
+    WinchRemote::instance().publish(status);
+    m_remoteControlled = true;
+}
+
 // The one cable release does two jobs, as on P3DWinch: pulling it during a launch drops the cable,
 // and pulling it then letting go when parked puts the cable on and starts a launch.
 // The glider must be parked when it's pulled, so letting go after abandoning a launch
@@ -540,13 +617,10 @@ void WinchableGlider::SetCableRelease(bool bPulled)
     }
     else
     {
-        if (m_launchArmed && IsReadyToLaunch())
+        if (m_launchArmed)
         {
-            m_launchTime = 0;
-            m_launcher.launch(0);
-            m_limits.clear_record(); // new flight
+            StartLaunch();
         }
-        m_launchArmed = false;
     }
 }
 
@@ -1005,6 +1079,12 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         CancelLaunch();
     }
 
+    const bool isUser = m_pBaseObject->IsUser() != FALSE;
+    if (isUser)
+    {
+        HandleRemoteCommands();
+    }
+
     if (IsNormalMode())
     {
         static const float MAX_VELOCITY = 5000.0f; // ft/s
@@ -1132,6 +1212,11 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         }
 
         CheckLimits(dDeltaT);
+    }
+
+    if (isUser)
+    {
+        PublishRemoteStatus();
     }
     return S_OK;
 }

@@ -6,6 +6,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 
 ## Where we are
 
+- The winch can be controlled from P3DControl's web API and Lua, and from a new Winch tab on the instructor station. It's tested end to end against a fake P3D, but hasn't been tried in the real one. **The DLL, P3DControl and the instructor station all need rebuilding.**
 - Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - The instrument readings are written and pass in the harness. They haven't been tried in P3D.
@@ -28,6 +29,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Winch launch and cable release | Yes | Launch works; releasing and aborting not confirmed |
 | Launch sounds and properties | Yes | Not confirmed |
 | Instructor controls (step 6) | Yes | Not confirmed |
+| Winch control from the web API, Lua and instructor station | Yes, with a fake P3D | Not confirmed |
 | Instrument readings and yaw string | Yes | Not confirmed |
 | Limits, crash and reset | Yes, with a fake P3D | Not confirmed |
 | Drag tuning and wing sections | Yes | Not confirmed |
@@ -72,6 +74,13 @@ Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
 - The power fade is now smooth, works during the ground run, and isn't restarted by repeating it.
 - The wing drop force is removed however the launch ends. It used to stay on after a weak link break in the ground run.
 - Roll rate no longer builds up while the wings are held, so a wing drop set early isn't sudden.
+
+### Winch control from P3DControl and the instructor station
+
+- **Web API and Lua:** launch, release, set power, fade, wing drop and status. The commands, an example script and how they reach the DLL are in `P3DInstruments/P3DControl/EVENTS.md`.
+- **DLL:** `WinchRemote` has its own SimConnect connection. It also takes P3D's `TOW_PLANE_RELEASE`.
+- **Instructor station:** a Winch tab (`WinchPanel.xaml`) shows the stage, power and cable tension. Buttons are only enabled when they'd work, and the reason is shown if a command is refused.
+- **Station project file:** this branch had an old copy that couldn't build. It now uses .NET 4.8 and `P3DSDK`, and includes `IgcManager.cs` and `LuaScriptManager.cs`, as on `ios_altimeter`. That was the only working change to the station there; the rest is formatting, generated files, signing keys and build output. `origin/Fly_Elise_1` has a `V5 Release` build configuration that isn't here. **It's the only one that defines `P3Dv5`; every configuration on this branch starts P3D v4 and looks in `Prepar3D v4 Files` for scenarios and scripts.**
 
 ### Instrument readings
 
@@ -144,12 +153,13 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 ## Next steps
 
 1. Fly it in P3D and work through the "Not confirmed" rows above. Try a launch in `P3DWinch` too.
-2. Have the instructor station send the instructor events, if they can reach the DLL. `P3DInstruments/P3DControl/EVENTS.md` explains how P3DControl sends events from HTTP and Lua, and how to test this.
+2. Check winch control in P3D. Load the winch glider with P3DControl running and open `http://localhost/p3dapi/winch/status`: it should say `available: true`. Then try the Winch tab, and the Yellow Knob button during a launch.
+3. Bring the `V5 Release` configuration over from `origin/Fly_Elise_1`, or make the station work out the P3D version itself.
 
 ## Open questions
 
 - Is P3D's wind vector (`m_vWind`) the way the wind blows, as the DLL assumes, or where it comes from? The SDK doesn't say. Check with a parked glider: a headwind should show on the ASI, and a crosswind from the right should blow the yaw string left.
-- Does `TOW_PLANE_RELEASE` reach a PDK aircraft? The instructor station sends it for both its winch and yellow knob buttons. The DLL doesn't handle it yet.
+- Does P3D pass `TOW_PLANE_RELEASE` to the DLL's SimConnect connection? The station sends it for its Yellow Knob button and its older winch button. The Winch tab doesn't depend on it.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 
 - After a crash, does P3D put the glider back and leave crash mode by itself? The harness assumes so.
@@ -167,3 +177,5 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 Build commands are in `CLAUDE.md`. Close P3D before rebuilding the DLL, as it locks the file.
 
 The harness drives the real `WinchableGlider` through a fake P3D object. It is **not in the repo**: it's in a temporary folder that can be cleared at any time, `C:\Users\bruce\AppData\Local\Temp\claude\s\963631155418\scratchpad\slew`. `test.cpp` covers slew, timing, controls and animation, `launch.cpp` covers launches, sounds and properties, `inst.cpp` the instrument readings, and `crash.cpp` limits and crashes. It would need tidying up before being added to the repo.
+
+A second one, in `rig` beside it, runs the real P3DControl, DLL code and Winch panel against a fake SimConnect: `build.py`, then `test.py`. Don't start the whole instructor station to test it, because it can start P3D and the release build shuts the PC down when it closes.

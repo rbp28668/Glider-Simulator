@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Runtime.InteropServices;
 
 
@@ -1035,6 +1036,38 @@ namespace CGC_Sim_IOS
         {
             string[] cmd = { "cmd", "THROTTLE_SET", "value=" + count.ToString() };
             RunCmdAsync(cmd);
+        }
+
+        // Returns null if there was no reply from P3DControl.
+        public async Task<WinchStatus> CMD_Winch_Status()
+        {
+            try
+            {
+                string[] cmd = { "winch", "status" };
+                JObject response = await RunCmdAsync(cmd);
+                return (response != null && (string)response["status"] == "OK") ? new WinchStatus(response) : null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Winch status: " + ex.Message);
+                return null;
+            }
+        }
+
+        // Runs a winch command with an optional "name=value". Returns null if it worked, otherwise why it didn't.
+        public async Task<string> CMD_Winch(string command, string parameter = null)
+        {
+            try
+            {
+                string[] cmd = parameter == null ? new string[] { "winch", command } : new string[] { "winch", command, parameter };
+                JObject response = await RunCmdAsync(cmd);
+                if (response == null) return "No reply from P3DControl";
+                return (string)response["status"] == "OK" ? null : (string)response["reason"];
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
         }
 
         public async Task<int> CMD_Position_Available()

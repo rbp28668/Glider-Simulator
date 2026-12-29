@@ -8,6 +8,7 @@ class Logger;
 class P3DEventCommand;
 class IGCFlightRecorder;
 class Tug;
+class Winch;
 
 
 class Simulator : public Prepar3D
@@ -20,6 +21,7 @@ class Simulator : public Prepar3D
 	P3DEventCommand* commands;
 	IGCFlightRecorder* fr;
 	Tug* pTug; // may be null.
+	Winch* pWinch;
 
 
 public:
@@ -32,9 +34,11 @@ public:
 	P3DEventCommand* getCommands() { return commands; }
 	IGCFlightRecorder* getFlightRecorder() { return fr; }
 	Tug* tug() { return pTug; }
+	Winch* winch() { return pWinch; }
 
 	virtual void aircraftAdded(DWORD objectId);
 	virtual void aircraftRemoved(DWORD objectId);
+	virtual void clientDataReceived(SIMCONNECT_RECV_CLIENT_DATA* pData);
 	void tugReleased();
 };
 

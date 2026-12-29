@@ -9,7 +9,7 @@ Virtual instruments, Prepar3D (P3D) add-ons, an instructor station and joystick 
 | `P3DInstruments/` | Visual Studio C++ solution, see below |
 | `CondorInstrumentsJFX/` | JavaFX K21 instrument panels, driven by Condor-format UDP packets (port 55278) |
 | `CondorInstrumentsController/` | Small Java CLI that sends panel-change messages to the above |
-| `CGC_Sim_IOS/` | C# WPF instructor station (.NET Framework 4.7.2); uses SimConnect and P3DControl's web API |
+| `CGC_Sim_IOS/` | C# WPF instructor station (.NET Framework 4.8); uses SimConnect and P3DControl's web API |
 | `python_model/` | Python ASK21 flight and winch model with a pyglet UI; Python counterpart of the C++ `FlightModel` |
 | `joystick/` | Teensy USB joystick sketch (Arduino IDE, USB Type = Joystick) |
 

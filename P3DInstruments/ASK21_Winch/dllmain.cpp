@@ -7,6 +7,8 @@
 #include <InitGuid.h>
 #include <ISimObject.h>
 
+#include "WinchRemote.h"
+
 using namespace P3D;
 
 extern REFGUID GetClassId();
@@ -79,6 +81,8 @@ void __stdcall DLLStart(IPdk* pPdk)
 		goto Error;
 	}
 
+	WinchRemote::instance().start();
+
 Error:
 
 	return;
@@ -87,4 +91,5 @@ Error:
 
 void __stdcall DLLStop()
 {
+	WinchRemote::instance().stop();
 }

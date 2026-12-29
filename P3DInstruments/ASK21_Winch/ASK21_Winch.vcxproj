@@ -78,11 +78,13 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);$(P3DSDK)\inc\PDK;</IncludePath>
+    <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);$(P3DSDK)\inc\PDK;$(P3DSDK)\inc\SimConnect;</IncludePath>
+    <LibraryPath>$(P3DSDK)\lib\SimConnect;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);;$(P3DSDK)\inc\PDK;</IncludePath>
+    <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);;$(P3DSDK)\inc\PDK;$(P3DSDK)\inc\SimConnect;</IncludePath>
+    <LibraryPath>$(P3DSDK)\lib\SimConnect;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -132,6 +134,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>SimConnectDebug.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <ModuleDefinitionFile>ASK21_Winch.def</ModuleDefinitionFile>
     </Link>
   </ItemDefinitionGroup>
@@ -153,6 +156,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>SimConnect.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <ModuleDefinitionFile>ASK21_Winch.def</ModuleDefinitionFile>
     </Link>
   </ItemDefinitionGroup>
@@ -161,6 +165,8 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="PdkAnnouncer.h" />
     <ClInclude Include="WinchableGlider.h" />
+    <ClInclude Include="WinchRemote.h" />
+    <ClInclude Include="..\P3DCommon\WinchProtocol.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
@@ -172,6 +178,7 @@
     </ClCompile>
     <ClCompile Include="PdkAnnouncer.cpp" />
     <ClCompile Include="WinchableGlider.cpp" />
+    <ClCompile Include="WinchRemote.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="ASK21_Winch.def" />

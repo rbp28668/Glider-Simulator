@@ -454,6 +454,10 @@ void Prepar3D::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 		handleSimObjectDataByType(pData);
 		break;
 
+	case SIMCONNECT_RECV_ID_CLIENT_DATA:
+		clientDataReceived((SIMCONNECT_RECV_CLIENT_DATA*)pData);
+		break;
+
 	case SIMCONNECT_RECV_ID_ASSIGNED_OBJECT_ID:
 		handleAssignedObjectId(pData);
 		break;
@@ -645,6 +649,10 @@ void Prepar3D::aircraftAdded(DWORD objectId)
 }
 
 void Prepar3D::aircraftRemoved(DWORD objectId)
+{
+}
+
+void Prepar3D::clientDataReceived(SIMCONNECT_RECV_CLIENT_DATA* pData)
 {
 }
 

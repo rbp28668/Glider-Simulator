@@ -133,6 +133,7 @@ public:
 		SLEW_AHEAD_MINUS,	// 	Decrease forward slew	Shared Cockpit(Pilot only)
 		SLEW_HEADING_PLUS,  // 	Increase slew heading to the right	Shared Cockpit(Pilot only)
 
+		LAST_COMMAND_EVENT // Keep last: other event IDs start here.
 	} EventID;
 
 private:

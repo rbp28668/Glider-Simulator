@@ -73,6 +73,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     double m_launchTime = 0;      // simulated seconds since the launch started.
     V3d<NumberT> m_feltForce{ 0, 0, -9.81 }; // smoothed specific force (m/s^2, body axes) for the ball, G and vario.
     LimitMonitor m_limits;        // overspeed, G and crash detection.
+    bool m_remoteControlled = false; // P3DControl has been told about this glider.
     bool m_launchArmed = false;   // cable release was pulled ready for a launch: letting go starts it.
     MainSimulation* m_pSimulation = nullptr; // ISimulation main callback.
 
@@ -86,11 +87,15 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     void SyncStateFromBase();
     void CancelLaunch();
     void ResetWinchPower();
+    bool StartLaunch();
+    void HandleRemoteCommands();
+    void PublishRemoteStatus();
     void UpdateFeltForce(double dDeltaT);
     void CheckLimits(double dDeltaT);
     double GetClosingSpeed() const;
     static bool IsCrashDetectionOn();
     bool IsReadyToLaunch() const;
+    bool CanLaunch() const;
     static bool IsExternallyPositioned(int bfMode);
 
 

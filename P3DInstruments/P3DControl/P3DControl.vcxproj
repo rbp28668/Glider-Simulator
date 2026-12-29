@@ -220,6 +220,10 @@
     <ClInclude Include="TugScripting.h" />
     <ClInclude Include="WeatherMessageHandler.h" />
     <ClInclude Include="WeatherScripting.h" />
+    <ClInclude Include="..\P3DCommon\WinchProtocol.h" />
+    <ClInclude Include="Winch.h" />
+    <ClInclude Include="WinchMessageHandler.h" />
+    <ClInclude Include="WinchScripting.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\jsoncpp\json_reader.cpp" />
@@ -295,6 +299,9 @@
     <ClCompile Include="TugScripting.cpp" />
     <ClCompile Include="WeatherMessageHandler.cpp" />
     <ClCompile Include="WeatherScripting.cpp" />
+    <ClCompile Include="Winch.cpp" />
+    <ClCompile Include="WinchMessageHandler.cpp" />
+    <ClCompile Include="WinchScripting.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\jsoncpp\json_valueiterator.inl" />

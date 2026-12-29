@@ -15,6 +15,7 @@
 #include "PanelMessageHandler.h"
 #include "ScriptMessageHandler.h"
 #include "TugMessageHandler.h"
+#include "WinchMessageHandler.h"
 #include "QuitHandler.h"
 #include "JSONWriter.h"
 #include "APIParameters.h"
@@ -37,6 +38,7 @@ CommandInterpreter::CommandInterpreter(Prepar3D* pSim)
 	add(new PanelMessageHandler(pSim));
 	add(new ScriptMessageHandler(pSim));
 	add(new TugMessageHandler(pSim));
+	add(new WinchMessageHandler(pSim));
 }
 
 CommandInterpreter::~CommandInterpreter()

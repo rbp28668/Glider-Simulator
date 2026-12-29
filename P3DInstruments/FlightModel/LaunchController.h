@@ -78,5 +78,6 @@ public:
 	void dropWing(NumberT startTime, bool rollRight);
 	NumberT adjustPower(NumberT amount);
 	void setPower(NumberT amount);
+	NumberT getPower() const { return targetThrottle; } // as asked for: the throttle can be less
 };
 

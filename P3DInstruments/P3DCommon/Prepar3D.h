@@ -203,6 +203,7 @@ public:
 
 	virtual void aircraftAdded(DWORD objectId);
 	virtual void aircraftRemoved(DWORD objectId);
+	virtual void clientDataReceived(SIMCONNECT_RECV_CLIENT_DATA* pData); // sent by another SimConnect client
 
 	Prepar3D(const char* appName, bool verbose = false);
 	virtual ~Prepar3D(void);

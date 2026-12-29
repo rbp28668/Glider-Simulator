@@ -1,6 +1,6 @@
 # How P3DControl sends events
 
-Notes for work on the instructor station (`CGC_Sim_IOS`) and Lua scripts. Written on 28 December 2026 from reading the code and the P3D v5.4 SDK documentation. Nothing here was run against P3D.
+Notes for work on the instructor station (`CGC_Sim_IOS`) and Lua scripts. Written on 28 December 2026 from reading the code and the P3D v5.4 SDK documentation. Nothing here was run against P3D. The winch section was added the next day.
 
 ## The short version
 
@@ -97,6 +97,7 @@ end
 | `thermal` | `drop` | the same |
 | `traffic` | `launch`, `aircraft` | the same |
 | `tug` | `steer` (`speed`, `heading`), `wave`, `waggle`, any listed event | `setDesiredSpeed`, `setDesiredHeading`, `waveOff`, `waggle`, `sendCommand`, `hasReleased` and getters |
+| `winch` | `status`, `launch`, `release`, `power`, `fade`, `wing_drop` | `status`, `launch`, `release`, `setPower`, `fade`, `dropWing` |
 | `weather` | `themes`, `theme`, `set`, `update`, `stations` and others | similar, in camelCase |
 
 The Lua names are registered at the top of each `*Scripting.cpp`; the HTTP commands are in `run()` in each `*MessageHandler.cpp`.
@@ -106,28 +107,57 @@ The Lua names are registered at the top of each `*Scripting.cpp`; the HTTP comma
 It uses both routes:
 
 - **Directly through SimConnect:** pause, slew, `TOW_PLANE_REQUEST`, `TOW_PLANE_RELEASE`, `SITUATION_RESET`. Mapped in `MainWindow.xaml.cs:417-449`.
-- **Through P3DControl:** `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs:910`. It takes `{ handler, command, "name=value", ... }`. Used for position, failures, weather, traffic, the tug and scripts.
+- **Through P3DControl:** `SimRestConnection.RunCmdAsync(string[])` in `Simulator.cs:910`. It takes `{ handler, command, "name=value", ... }`. Used for position, failures, weather, traffic, the tug, the winch and scripts.
 
 It lists scripts by reading the folder itself (`LuaScriptManager.cs`), taking only names like `IOS_<type>_<description>.lua`. Only `IOS_Aerotow_...` scripts appear in the aerotow list (`MainWindow.xaml.cs:845`).
 
 `RunCmdAsync` uses `HtmlEncode`, not URL encoding, so a value containing `&`, `%`, `+` or `#` arrives wrong.
 
-## Sending the winch DLL's events
+## Winch control
 
-The DLL's own events (`WinchPowerUp`, `WinchPowerDown`, `WinchPowerFade`, `WingDropLeft`, `WingDropRight`, `CableReleasePull`, `CableReleaseClose`) **can't be sent through P3DControl today**, because they aren't in the list. `TOW_PLANE_RELEASE` is in the list, but the DLL doesn't handle it.
+For the winch glider (`ASK21_Winch.dll`). Added on 29 December 2026 and tested against a fake SimConnect, but not yet in P3D.
 
-**Not known: whether SimConnect passes these names to a PDK aircraft.** The SDK says a PDK aircraft's events can be used like the stock ones in gauges, animations and scenario scripts, but doesn't mention SimConnect. Test this before building buttons:
+| HTTP (after `/p3dapi/`) | Lua | What it does |
+|---|---|---|
+| `winch/status` | `winch.status()` | See below |
+| `winch/launch` | `winch.launch()` | Starts a launch. The glider must be stationary on the ground. |
+| `winch/release` | `winch.release()` | Drops the cable |
+| `winch/power?value=70` | `winch.setPower(70)` | Winch power, 0 to 100%. Goes back to 80% when a launch ends. |
+| `winch/fade` or `winch/fade?seconds=5` | `winch.fade()` or `winch.fade(5)` | Fades the power to nothing, over 10 seconds unless given (up to 60). Only from "all out". |
+| `winch/wing_drop?side=left` | `winch.dropWing("left")` | Pushes that wing down (`left` or `right`) until the cable comes off. Only during a launch. |
 
-1. Add `WinchPowerDown` to the `EVENT_ID` enum in `P3DEventCommand.h` and `mapEvent(...)` in `setupEvents()`. `cmd` turns names into upper case before the lookup, so the lookup key must be `WINCHPOWERDOWN`. `mapEvent` uses one name for both P3D and the lookup, so it needs a small change if P3D's names turn out to be case sensitive.
-2. Load the winch glider, open `http://localhost/p3dapi/cmd/WinchPowerDown`, and see whether the `WinchPower` property drops by 0.1.
-3. Watch the P3DControl console. An unknown name shows up there as `Exception ...`, not in the HTTP reply.
+- **Refusals:** a command that can't be done now is refused. HTTP gives `FAILED` and a `reason`; Lua returns `false, reason` (and `true` if it worked).
+- **While paused**, commands are kept and carried out when the sim resumes.
+- **`status`** has `available` (the winch glider is running), `stage`, `stage_name`, `ready` (can launch now), `power` (asked for, %), `throttle` (being given now, %) and `tension` (N). In Lua, `stage_name` is `stageName`.
+- **Stages** are 0 to 6. In Lua: `winch.IDLE`, `SETTLE`, `CABLE_ON`, `WINGS_LEVEL`, `UP_SLACK`, `GROUND_RUN`, `LAUNCHING`.
 
-If it doesn't work, there are two fallbacks:
+A script that launches, then fades the power 8 seconds into the climb:
 
-- **Use stock names:** have the DLL also register stock events such as `TOW_PLANE_RELEASE`. The SDK's `MyEngine` sample does this with throttle events, but as an add-on to a native P3D aircraft, so this needs testing too.
-- **Use a SimConnect client event:** names with a full stop, such as `CGC.WinchPowerUp`, pass between SimConnect clients. The DLL would have to connect as a client. This is the documented way for two programs to talk.
+```lua
+local ok, reason = winch.launch()
+if not ok then
+  log.error(reason)
+  return
+end
 
-If it works, the instructor station can either map the events itself, as it does for `TOW_PLANE_RELEASE`, or go through P3DControl. P3DControl also lets Lua scripts use them, for example to fade the power at a set time.
+local stop = sim.now() + 60000
+while winch.status().stage ~= winch.LAUNCHING do
+  if sim.now() > stop then return end
+  sim.sleep(200)
+end
+sim.sleep(8000)       -- real time, so it carries on if the sim is paused
+winch.fade(5)
+```
+
+### How it reaches the DLL
+
+The DLL opens its own SimConnect connection. The names and layout are shared in `P3DCommon/WinchProtocol.h`, so P3DControl and the DLL must be built from the same version of it.
+
+- **Commands** are SimConnect client events: `CGC.WinchLaunch`, `CGC.WinchRelease`, `CGC.WinchSetPower`, `CGC.WinchFade`, `CGC.WingDropLeft` and `CGC.WingDropRight`.
+- **Status** is a client data area, `CGC.WinchStatus`, sent 6 times a second. P3DControl reports `available: false` if there's nothing for 2 seconds.
+- **`TOW_PLANE_RELEASE`** also drops the cable, so the instructor station's Yellow Knob button should work.
+
+The DLL's own property events (`WinchPowerUp`, `CableReleasePull` and so on) are for keys and buttons, and still can't be sent with `cmd`.
 
 ## Problems found while reading (not fixed)
 

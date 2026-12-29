@@ -57,9 +57,9 @@ A Visual Studio solution containing the P3D add-ons:
 To build, you need Visual Studio with the v142 (VS 2019) C++ toolset and the Prepar3D v5 SDK.  Set the `P3DSDK` environment variable to the SDK folder, then open `P3DInstruments/P3DInstruments.sln` and build the x64 configuration.
 
 ## CGC_Sim_IOS
-The instructor operating station: a Windows application for controlling the simulator.  It has tabs for flight, scenarios, weather, traffic, recorded traffic, slew and tools.
+The instructor operating station: a Windows application for controlling the simulator.  It has tabs for flight, winch, scenarios, weather, traffic, recorded traffic, slew and tools.
 
-To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.7.2 and the managed SimConnect library from the Prepar3D SDK.  You may need to correct the path to that reference for your machine.
+To build, open `CGC_Sim_IOS/CGC_Sim_IOS.sln` in Visual Studio.  It needs .NET Framework 4.8 and the managed SimConnect library from the Prepar3D SDK.  You may need to correct the path to that reference for your machine.
 
 ## python_model
 A Python version of the ASK21 flight and winch model, with its own simple display.  It can be flown with a joystick or the mouse, and it sends instrument data to CondorInstrumentsJFX.  The model is described in [SIMULATION_DOCUMENTATION.md](python_model/docs/SIMULATION_DOCUMENTATION.md).

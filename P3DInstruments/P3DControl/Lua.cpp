@@ -13,6 +13,7 @@
 #include "TrafficScripting.h"
 #include "TugScripting.h"
 #include "WeatherScripting.h"
+#include "WinchScripting.h"
 #include "SimScripting.h"
 
 #include <iostream>
@@ -96,6 +97,7 @@ Lua::Lua(Simulator* pSim)
     TrafficScripting::registerMethods(*this);
     TugScripting::registerMethods(*this);
     WeatherScripting::registerMethods(*this);
+    WinchScripting::registerMethods(*this);
     SimScripting::registerMethods(*this);
 }
 

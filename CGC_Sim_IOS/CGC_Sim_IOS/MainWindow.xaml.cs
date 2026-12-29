@@ -173,6 +173,7 @@ namespace CGC_Sim_IOS
         public MainWindow()
         {
             InitializeComponent();
+            winchPanel.Init(simRest);
             outputter = new TextBoxOutputter(TestBox);
             trafficSpeeds.Add(new TrafficSpeed(50));
             trafficSpeeds.Add(new TrafficSpeed(75));
@@ -560,6 +561,10 @@ namespace CGC_Sim_IOS
                     UpdateInstruments();
                     UpdateEngineControls();
                     UpdateFailureButtons();
+                    if (TabWinch.IsSelected)
+                    {
+                        winchPanel.Refresh();
+                    }
                      break;
                 case (uint)EVENTS.FOURSECS:
                     //SimConnection.RequestDataOnSimObject(DataRequestID.Aircraft_Data, DEFINITIONS.Struct1, 0, SIMCONNECT_PERIOD.SIM_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);

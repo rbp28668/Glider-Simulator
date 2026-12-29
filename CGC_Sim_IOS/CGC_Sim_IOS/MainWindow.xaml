@@ -53,6 +53,9 @@
                     <ComboBox x:Name="comboAerotows" Grid.ColumnSpan="2" Grid.Column="2" HorizontalAlignment="Left" Height="41" Margin="10,177,0,0" VerticalAlignment="Top" Width="460"/>
                 </Grid>
             </TabItem>
+            <TabItem Header="Winch" Name="TabWinch" Background="Black" FontSize="20">
+                <local:WinchPanel x:Name="winchPanel" Margin="5"/>
+            </TabItem>
             <TabItem Header="Scenarios" Background="Black" FontSize="20">
                 <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#FF1E1E1E" OpacityMask="Black" Margin="0,0,-0.857,1.714">
                     <Grid.ColumnDefinitions>

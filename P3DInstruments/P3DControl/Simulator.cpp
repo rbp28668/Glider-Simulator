@@ -7,6 +7,7 @@
 #include "P3DEventCommand.h"
 #include "IGCFlightRecorder.h"
 #include "Tug.h"
+#include "Winch.h"
 
 #include "../P3DCommon/SimObjectDataRequest.h"
 
@@ -20,6 +21,7 @@ Simulator::Simulator(const char* appName, const char* logPath, bool verbose)
 	, commands(0)
 	, fr(0)
 	, pTug(0)
+	, pWinch(0)
 {
 	logger = new Logger(logPath);
 	logger->info(this,"Startup");
@@ -29,11 +31,13 @@ Simulator::Simulator(const char* appName, const char* logPath, bool verbose)
 	failuresRequest = new SimObjectDataRequest(this, failures, &userAircraft(), SIMCONNECT_PERIOD_SECOND);
 	commands = new P3DEventCommand(this);
 	fr = new IGCFlightRecorder(this);
+	pWinch = new Winch(this);
 }
 
 Simulator::~Simulator()
 {
 	logger->info(this,"Shutdown");
+	delete pWinch;
 	delete fr;
 	delete commands;
 	delete failuresRequest;
@@ -76,6 +80,13 @@ void Simulator::aircraftRemoved(DWORD objectId)
 		delete toDelete;
 	}
 
+}
+
+void Simulator::clientDataReceived(SIMCONNECT_RECV_CLIENT_DATA* pData)
+{
+	if (pWinch) {
+		pWinch->clientDataReceived(pData);
+	}
 }
 
 void Simulator::tugReleased()
