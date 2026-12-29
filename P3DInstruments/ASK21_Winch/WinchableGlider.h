@@ -84,6 +84,9 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     // picks up the new position before it next runs.
     bool m_bResyncNeeded = false;
 
+    // Crashed, and P3D hasn't moved the glider since. It stays where it is until the scenario is reset.
+    bool m_bBroken = false;
+
     void SyncStateFromBase();
     void CancelLaunch();
     void ResetWinchPower();
@@ -92,6 +95,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     void PublishRemoteStatus();
     void UpdateFeltForce(double dDeltaT);
     void CheckLimits(double dDeltaT);
+    void Break(LimitMonitor::Crash cause, double dDeltaT);
     double GetClosingSpeed() const;
     static bool IsCrashDetectionOn();
     bool IsReadyToLaunch() const;

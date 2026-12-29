@@ -323,11 +323,15 @@ void WinchableGlider::OnModeChange(int bfMode){
 // ISimObjectV440::OnPositionInit
 //Called upon change in non-real time object positions   (e.g. UI, slew)
 void WinchableGlider::OnPositionInit() { 
+    // Moved by something other than the crash itself, so the scenario doesn't need resetting.
+    if (m_bBroken && !(m_pBaseObject->GetMode() & SIMOBJECT_MODE_CRASH)) {
+        WinchRemote::instance().cancelReset();
+    }
     SyncStateFromBase();
 }
 
 // True if the mode flags mean that P3D, not the flight model, is in control of the position.
-// That includes a crash, as P3D puts the glider somewhere else afterwards.
+// That includes a crash, as the scenario reset puts the glider somewhere else afterwards.
 // Pause is deliberately excluded: the glider doesn't move so the flight model's state is still good.
 bool WinchableGlider::IsExternallyPositioned(int bfMode) {
     return (bfMode & (SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_CRASH | SIMOBJECT_MODE_FREEZE_POSITION | SIMOBJECT_MODE_FREEZE_ATTITUDE
@@ -352,6 +356,7 @@ void WinchableGlider::SyncStateFromBase() {
     m_startLat = vdPos.dZ;
     m_startLon = vdPos.dX;
     m_bResyncNeeded = false;
+    m_bBroken = false; // it's been moved, so start again
     m_feltForce = V3d<NumberT>(0, 0, -GRAVITY);
     m_limits.restart();
 
@@ -517,7 +522,7 @@ void WinchableGlider::ResetWinchPower()
 
 bool WinchableGlider::IsReadyToLaunch() const
 {
-    return m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0; // m/s
+    return !m_bBroken && m_flightModel.is_on_ground() && m_flightModel.getTotalVelocity() < 1.0; // m/s
 }
 
 // As above, and nothing else is going on.
@@ -921,6 +926,36 @@ double WinchableGlider::GetClosingSpeed() const
     return velocity[2];
 }
 
+// How long to leave a crashed glider before resetting the scenario, in seconds.
+static const float CRASH_WAIT = 5.0f;
+
+static const char* DescribeCrash(LimitMonitor::Crash cause)
+{
+    switch (cause)
+    {
+    case LimitMonitor::Crash::OVERSPEED:    return "too fast";
+    case LimitMonitor::Crash::OVERSTRESS:   return "too much G";
+    case LimitMonitor::Crash::HARD_LANDING: return "landed too hard";
+    case LimitMonitor::Crash::WINGTIP:      return "wingtip hit the ground";
+    case LimitMonitor::Crash::FUSELAGE:     return "hit the ground";
+    default:                                return "broken";
+    }
+}
+
+// Stop the glider where it is and tell P3D that it has crashed. P3D then shows its crash message,
+// but was found to stay like that, so the scenario is reset from here.
+void WinchableGlider::Break(LimitMonitor::Crash cause, double dDeltaT)
+{
+    CancelLaunch();
+    m_bBroken = true;
+    if (m_pBaseObject->IsUser())
+    {
+        WinchRemote::instance().showText(std::string("Crashed: ") + DescribeCrash(cause), CRASH_WAIT);
+        WinchRemote::instance().scheduleReset(CRASH_WAIT);
+    }
+    m_pBaseObject->SetCrashMode(dDeltaT);
+}
+
 // See whether the glider has gone past its limits, and crash it if it would have broken.
 void WinchableGlider::CheckLimits(double dDeltaT)
 {
@@ -955,8 +990,7 @@ void WinchableGlider::CheckLimits(double dDeltaT)
 
     if (detect)
     {
-        CancelLaunch();
-        m_pBaseObject->SetCrashMode(dDeltaT); // P3D runs its crash sequence, then resets
+        Break(cause, dDeltaT);
     }
 }
 
@@ -1073,7 +1107,13 @@ void WinchableGlider::GetGlobalData()
 }
 
 HRESULT WinchableGlider::Update(double dDeltaT) {
-    if (IsExternallyPositioned(m_pBaseObject->GetMode()))
+    const int mode = m_pBaseObject->GetMode();
+    if (m_bBroken && (mode & SIMOBJECT_MODE_SLEW)) // the instructor is moving it somewhere better
+    {
+        WinchRemote::instance().cancelReset();
+        m_bBroken = false;
+    }
+    if (IsExternallyPositioned(mode))
     {
         m_bResyncNeeded = true;
         CancelLaunch();
@@ -1085,7 +1125,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         HandleRemoteCommands();
     }
 
-    if (IsNormalMode())
+    if (IsNormalMode() && !m_bBroken)
     {
         static const float MAX_VELOCITY = 5000.0f; // ft/s
         static const float MAX_ROTATION_VELOCITY = 14.0f;   // Rad/s

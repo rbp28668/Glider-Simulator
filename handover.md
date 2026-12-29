@@ -10,7 +10,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 - Steps 1-5 of the launch plan are written and pass in a test harness. A launch has now worked in P3D; the table below shows what is left to check.
 - Step 6, the instructor controls, is written and passes in the harness. It hasn't been tried in P3D.
 - The instrument readings are written and pass in the harness. They haven't been tried in P3D.
-- Limit and crash detection is written and passes in the harness. It hasn't been tried in P3D.
+- Crashing works in P3D: its crash message shows and the scenario resets 5 seconds later. The individual limits have only been checked in the harness.
 - Limit and crash detection and everything before it is committed on `winch-pdk` and pushed.
 - The drag has been tuned to the flight manual's polar and the wing sections corrected. It's committed and pushed, but hasn't been tried in P3D.
 - The pause at the start of a launch in the DLL has been removed: the 4 second settling wait is skipped and the silence at the start of the three sound files is trimmed. It passes in the harness but hasn't been timed in P3D.
@@ -31,7 +31,7 @@ The aim is to run the C++ `FlightModel` inside Prepar3D (P3D) v5 as a PDK SimObj
 | Instructor controls (step 6) | Yes | Not confirmed |
 | Winch control from the web API, Lua and instructor station | Yes, with a fake P3D | Not confirmed |
 | Instrument readings and yaw string | Yes | Not confirmed |
-| Limits, crash and reset | Yes, with a fake P3D | Not confirmed |
+| Limits, crash and reset | Yes, with a fake P3D | Crash and reset work; individual limits not confirmed |
 | Drag tuning and wing sections | Yes | Not confirmed |
 | `P3DWinch` after the time step and launch code changes | Build only | Not confirmed |
 
@@ -106,7 +106,7 @@ Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstr
 
 ### Limits and crash detection
 
-`LimitMonitor` in `FlightModel` has two levels: going past a limit is recorded, and going far enough past it is a crash. The DLL then calls P3D's `SetCrashMode()`, but only if P3D's crash detection setting is on. `P3DWinch` doesn't use it yet.
+`LimitMonitor` in `FlightModel` has two levels: going past a limit is recorded, and going far enough past it is a crash. The DLL then stops the glider, calls P3D's `SetCrashMode()`, which shows P3D's crash message, and resets the scenario 5 seconds later. That only happens if P3D's crash detection setting is on. `P3DWinch` doesn't use it yet.
 
 | | Recorded | Crash (`CrashCause`) |
 |---|---|---|
@@ -119,7 +119,9 @@ Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstr
 - **Sources:** the limits are from the ASK21 flight manual and EASA type certificate A.221. The 0.9, 1.5, 1.77 m/s and -1.5 G come from CS-22, which is newer than the ASK21's certification. The 3 m/s, 80 km/h and 2 m/s are judgements, and the nose, canopy and fin positions in `ask21.h` are estimates.
 - **G** is smoothed over 0.2 s, and isn't judged while touching the ground. Nothing is judged for 1 second after a reset or slew.
 - **Properties:** `OVERSPEED WARNING`, `MAX G FORCE`, `MIN G FORCE`, `LimitsExceeded` (bit flags, see `LimitMonitor::Exceeded`), `CrashCause` and `TouchdownRate` (m/s). The record is cleared by the next launch.
-- **Not covered:** hitting trees and buildings, unless P3D detects that itself.
+- **Resetting:** P3D shows its message but doesn't reset by itself, so the DLL sends `SITUATION_RESET` through SimConnect (`WinchRemote`). The 5 seconds are real time, so pausing doesn't stop them. Resetting by hand, slewing or changing aircraft first cancels it. The reason for the crash is also shown along the top of the screen.
+- **Use a scenario saved with the winch glider.** The reset brings back the scenario's own aircraft, and the joystick stopped working when that was a different one.
+- **Not covered:** hitting trees and buildings, unless P3D detects that itself. The DLL doesn't reset the scenario after those.
 
 ### Drag and wing sections
 
@@ -166,7 +168,7 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 - Does P3D pass `TOW_PLANE_RELEASE` to the DLL's SimConnect connection? P3DControl sends it for the station's Yellow Knob button. The Winch tab doesn't depend on it.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 
-- After a crash, does P3D put the glider back and leave crash mode by itself? The harness assumes so.
+- After a scenario reset changes the winch glider to another aircraft, P3D seems to keep the winch glider's joystick assignments, so the joystick does nothing. Its saved assignments aren't affected. Does choosing the aircraft again in the Vehicle screen fix it? Using a scenario saved with the winch glider should avoid it.
 
 ## Known gaps
 

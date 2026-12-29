@@ -8,7 +8,9 @@ using WinchProtocol::Command;
 // Client event IDs: the commands come first, numbered as in Command.
 enum : DWORD {
 	EVENT_TOW_RELEASE = (DWORD)Command::COUNT, // P3D's own release event, as sent by the instructor station's Yellow Knob
-	EVENT_6HZ
+	EVENT_6HZ,
+	EVENT_RESET, // P3D's own scenario reset
+	EVENT_TEXT // P3D reports what happened to a message with this. Not used.
 };
 
 static const SIMCONNECT_NOTIFICATION_GROUP_ID GROUP = 0;
@@ -42,6 +44,7 @@ void WinchRemote::start()
 	}
 	::SimConnect_MapClientEventToSimEvent(m_hSimConnect, EVENT_TOW_RELEASE, "TOW_PLANE_RELEASE");
 	::SimConnect_AddClientEventToNotificationGroup(m_hSimConnect, GROUP, EVENT_TOW_RELEASE);
+	::SimConnect_MapClientEventToSimEvent(m_hSimConnect, EVENT_RESET, "SITUATION_RESET");
 	::SimConnect_SetNotificationGroupPriority(m_hSimConnect, GROUP, SIMCONNECT_GROUP_PRIORITY_HIGHEST_MASKABLE);
 
 	::SimConnect_MapClientDataNameToID(m_hSimConnect, WinchProtocol::STATUS_AREA, STATUS_DATA);
@@ -83,6 +86,27 @@ void WinchRemote::clear()
 	std::lock_guard<std::mutex> lock(m_guard);
 	m_status = WinchProtocol::Status{};
 	m_requests.clear();
+	m_text.clear();
+	m_resetTime = 0;
+}
+
+void WinchRemote::scheduleReset(float seconds)
+{
+	std::lock_guard<std::mutex> lock(m_guard);
+	m_resetTime = GetTickCount64() + (ULONGLONG)(seconds * 1000);
+}
+
+void WinchRemote::cancelReset()
+{
+	std::lock_guard<std::mutex> lock(m_guard);
+	m_resetTime = 0;
+}
+
+void WinchRemote::showText(const std::string& text, float seconds)
+{
+	std::lock_guard<std::mutex> lock(m_guard);
+	m_text = text;
+	m_textSeconds = seconds;
 }
 
 void CALLBACK WinchRemote::dispatch(SIMCONNECT_RECV* pData, DWORD cbData, void* pContext)
@@ -96,6 +120,8 @@ void CALLBACK WinchRemote::dispatch(SIMCONNECT_RECV* pData, DWORD cbData, void* 
 		if (pEvent->uEventID == EVENT_6HZ)
 		{
 			pThis->sendStatus();
+			pThis->sendText();
+			pThis->sendReset();
 		}
 		else
 		{
@@ -145,4 +171,27 @@ void WinchRemote::sendStatus()
 	}
 	status.version = WinchProtocol::VERSION;
 	::SimConnect_SetClientData(m_hSimConnect, STATUS_DATA, STATUS_DEFINITION, SIMCONNECT_CLIENT_DATA_SET_FLAG_DEFAULT, 0, sizeof(status), &status);
+}
+
+void WinchRemote::sendText()
+{
+	std::string text;
+	float seconds;
+	{
+		std::lock_guard<std::mutex> lock(m_guard);
+		if (m_text.empty()) return;
+		text.swap(m_text);
+		seconds = m_textSeconds;
+	}
+	::SimConnect_Text(m_hSimConnect, SIMCONNECT_TEXT_TYPE_PRINT_RED, seconds, EVENT_TEXT, (DWORD)text.size() + 1, const_cast<char*>(text.c_str()));
+}
+
+void WinchRemote::sendReset()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_guard);
+		if (m_resetTime == 0 || GetTickCount64() < m_resetTime) return;
+		m_resetTime = 0;
+	}
+	::SimConnect_TransmitClientEvent(m_hSimConnect, SIMCONNECT_OBJECT_ID_USER, EVENT_RESET, 0, SIMCONNECT_GROUP_PRIORITY_HIGHEST, SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY);
 }
