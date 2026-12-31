@@ -27,36 +27,27 @@ namespace CGC_Sim_IOS
             {
                 igcFiles.Clear();
                 currentAirfield = targetAirfield;
-                string[] cmd = { "igc", "list" };
-                dynamic response = await simRest.QueryAsync(cmd);
-                if (response == null)
+                var files = await simRest.CMD_List_Of("igc", "list", "entries", "recorded traffic");
+                if (files == null)
                 {
-                    // No reply from P3DControl, so try again next time.
+                    // Try again next time.
                     currentAirfield = "";
                     return;
                 }
-                Newtonsoft.Json.Linq.JObject jRep = response;
-                if (jRep.Count > 0)
+                foreach (var item in files)
                 {
-                    string val1 = (string)jRep["status"];
-                    Newtonsoft.Json.Linq.JToken jToken = jRep["entries"];
-                    //var aircraft = jToken["title"];
-                    var files = jToken.Children();
-                    foreach (var item in files)
-                    {
-                        string fileName = (string)item["filename"];
-                        fileName = fileName.Trim();
+                    string fileName = (string)item["filename"];
+                    fileName = fileName.Trim();
 
-                        if (fileName.StartsWith("IOS_" + targetAirfield + "_"))
-                        {
-                            Console.WriteLine(fileName);
-                            char[] delimiterChars = { '_' };
-                            string[] words = fileName.Split(delimiterChars);
-                            string description = words[2];
-                            description = description.Substring(0, description.Length - 4);
-                            IGCFile igc = new IGCFile(fileName, description);
-                            igcFiles.Add(igc);
-                        }
+                    if (fileName.StartsWith("IOS_" + targetAirfield + "_"))
+                    {
+                        Console.WriteLine(fileName);
+                        char[] delimiterChars = { '_' };
+                        string[] words = fileName.Split(delimiterChars);
+                        string description = words[2];
+                        description = description.Substring(0, description.Length - 4);
+                        IGCFile igc = new IGCFile(fileName, description);
+                        igcFiles.Add(igc);
                     }
                 }
             }

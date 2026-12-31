@@ -223,6 +223,31 @@ namespace CGC_Sim_IOS
             return response["entries"] as JArray ?? new JArray();
         }
 
+        // Gets something else that P3DControl can list, from the named part of its reply. If it can't be
+        // listed then says why, using the description, and returns null.
+        public async Task<JArray> CMD_List_Of(string handler, string command, string field, string description)
+        {
+            string[] cmd = { handler, command };
+            JObject response = (await QueryAsync(cmd)) as JObject;
+            string problem;
+            if (response == null)
+            {
+                problem = "no reply from P3DControl";
+            }
+            else if ((string)response["status"] != "OK")
+            {
+                problem = (string)response["reason"];
+            }
+            else
+            {
+                JArray list = response[field] as JArray;
+                if (list != null) return list;
+                problem = "P3DControl's reply didn't include them";
+            }
+            Console.WriteLine("Unable to list the " + description + ": " + problem);
+            return null;
+        }
+
         public void CMD_Position_Back(int count=10)
         {
             string[] cmd = { "position", "back", "count=" + count.ToString() };

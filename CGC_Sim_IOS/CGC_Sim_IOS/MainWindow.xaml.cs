@@ -705,14 +705,9 @@ namespace CGC_Sim_IOS
             try
             {
                 weatherThemes.Clear();
-                string[] cmd = { "weather", "themes" };
-                dynamic response = await simRest.RunCmdAsync(cmd);
-                Newtonsoft.Json.Linq.JObject jRep = response;
-                if (jRep.Count > 0)
+                JArray themes = await simRest.CMD_List_Of("weather", "themes", "themes", "weather themes");
+                if (themes != null)
                 {
-                    string val1 = (string)jRep["status"];
-                    Newtonsoft.Json.Linq.JToken jToken = jRep["themes"];
-                    var themes = jToken.Children();
                     foreach (var item in themes)
                     {
                         string name = (string)item["name"];
@@ -729,6 +724,7 @@ namespace CGC_Sim_IOS
             }
             catch (Exception ex)
             {
+                App.ReportError("Unable to show the weather themes", ex);
             }
         }
 
@@ -1120,7 +1116,7 @@ namespace CGC_Sim_IOS
             if (!trafficTabInit)
             {
                 trafficTabInit = true;
-                await BuildAircraftList();
+                trafficTabInit = await BuildAircraftList();     // if not, try again when the tab is next opened
                 comboTrafficSpeed.ItemsSource = trafficSpeeds;
                 comboTrafficSpeed.DisplayMemberPath = "Description";
                 comboTrafficSpeed.SelectedValuePath = "Speed";
@@ -1141,6 +1137,7 @@ namespace CGC_Sim_IOS
                 comboTrafficRelativeHeading.SelectedValuePath = "RelativeHeading";
                 comboTrafficRelativeHeading.SelectedIndex = 18;
 
+                comboTrafficAircraft.ItemsSource = null;    // or it won't notice that the list has been filled
                 comboTrafficAircraft.ItemsSource = Traffic_Aircraft;
                 comboTrafficAircraft.SelectedIndex = 0;
             }
@@ -1152,15 +1149,9 @@ namespace CGC_Sim_IOS
             {
                 if (Traffic_Aircraft.Count == 0)
                 {
-                    string[] cmd = { "traffic", "aircraft" };
-                    dynamic response = await simRest.QueryAsync(cmd);
-                    Newtonsoft.Json.Linq.JObject jRep = response;
-                    if (jRep.Count > 0)
+                    JArray aircraftTypes = await simRest.CMD_List_Of("traffic", "aircraft", "aircraft", "aircraft");
+                    if (aircraftTypes != null)
                     {
-                        string val1 = (string)jRep["status"];
-                        Newtonsoft.Json.Linq.JToken jToken = jRep["aircraft"];
-                        //var aircraft = jToken["title"];
-                        var aircraftTypes = jToken.Children();
                         foreach (var item in aircraftTypes)
                         {
                             string type = (string)item["title"];
@@ -1173,6 +1164,7 @@ namespace CGC_Sim_IOS
             }
             catch (Exception ex)
             {
+                App.ReportError("Unable to show the aircraft", ex);
             }
             return (Traffic_Aircraft.Count > 0);
         }
