@@ -439,32 +439,31 @@ unsigned int Lua::BackgroundThread::run()
     return 0;
 }
 
+// Called when the program is closing. Scripts can't be made to stop, so any still running after a
+// second are left alone: deleting one would take it apart while it's in use.
 void Lua::BackgroundThread::cleanup() {
     CriticalSection::Lock lock(threadsGuard);
 
     // Tell threads to stop (gracefully)
     for (auto it = threads.begin(); it != threads.end(); ++it) {
-        Thread* pThread = *it;
-        pThread->stop();
+        (*it)->stop();
     }
 
-    // Get all the thread handles and wait up to 1sec for them to all stop
-    size_t len = threads.size();
-    HANDLE* handles = new HANDLE[len];
-    int idx = 0;
-    for (auto it = threads.begin(); it != threads.end(); ++it, ++idx) {
-        assert(idx < len);
-        handles[idx] = (*it)->handle();
+    const ULONGLONG end = ::GetTickCount64() + 1000;
+    for (auto it = threads.begin(); it != threads.end(); ) {
+        const ULONGLONG now = ::GetTickCount64();
+        if ((*it)->waitToFinish(now < end ? (DWORD)(end - now) : 0)) {
+            delete *it;
+            it = threads.erase(it);
+        }
+        else {
+            ++it;
+        }
     }
-    ::WaitForMultipleObjects((DWORD)len, handles, TRUE, 1000);
-    delete[] handles;
-
-    // delete thread objects.
-    for (auto it = threads.begin(); it != threads.end(); ++it, ++idx) {
-        delete(*it);
-    }
-
-    
 }
 
-
+bool Lua::BackgroundThread::allFinished()
+{
+    CriticalSection::Lock lock(threadsGuard);
+    return threads.empty();
+}

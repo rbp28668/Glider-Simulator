@@ -18,6 +18,7 @@
 #include "APIThread.h"
 #include "Lua.h"
 #include "Logger.h"
+#include "IGCFlightRecorder.h"
 
 int main(int argc, char* argv[])
 {
@@ -74,6 +75,8 @@ int main(int argc, char* argv[])
 	}
 
 
+	static const DWORD STOP_TIME = 3000; // ms
+
 	HTTPService httpService;
 
 
@@ -103,10 +106,23 @@ int main(int argc, char* argv[])
 
 	sim.DispatchLoop();
 
-	Lua::cleanup.stop();
-
-	api.stop();
+	// Everything below here uses sim, so must finish before it's destroyed. Stop the ones that can start
+	// scripts first.
 	messageReceiver.stop();
+	bool finished = api.stopAndWait(STOP_TIME);
+	finished = messageReceiver.waitToFinish(STOP_TIME) && finished;
+	Lua::cleanup.stop();
+	finished = Lua::cleanup.waitToFinish(STOP_TIME) && Lua::cleanup.allFinished() && finished;
+
+	if (!finished) {
+		// Perhaps a script that's waiting for something. End now, without destroying what it's using.
+		IGCFlightRecorder* recorder = sim.getFlightRecorder();
+		if (recorder->running()) {
+			recorder->stop(); // or the end of the flight would be lost
+		}
+		sim.getLogger()->info(&sim, "Shutdown, with a script or request still running");
+		::TerminateProcess(::GetCurrentProcess(), 0);
+	}
 
 	return 0;
 }

@@ -11,7 +11,6 @@
 MessageThread::MessageThread(CommandInterpreter* interpreter, unsigned short port)
 	: pInterpreter(interpreter)
 	, port(port)
-	, quit(false)
 	, Thread(false)  // Don't start yet.
 {
 	assert(interpreter);
@@ -27,9 +26,9 @@ MessageThread::~MessageThread()
 // because another program has it, then keep trying.
 unsigned MessageThread::run()
 {
-	static const DWORD RETRY_TIME = 5000; // ms
+	static const int RETRY_TIME = 5000; // ms
 	std::string problem;
-	while (!quit) {
+	while (running()) {
 		try {
 			UDPSocket socket;
 			socket.bind(port);
@@ -44,7 +43,9 @@ unsigned MessageThread::run()
 				problem = ex.what();
 				pInterpreter->logError("Can't receive UDP messages on port " + std::to_string(port) + ": " + problem);
 			}
-			::Sleep(RETRY_TIME);
+			for (int waited = 0; waited < RETRY_TIME && running(); waited += 100) {
+				::Sleep(100);
+			}
 		}
 	}
 	return 0;
@@ -54,9 +55,10 @@ void MessageThread::receive(UDPSocket& socket)
 {
 	// Takes a single URL like string and splits it into path and params as if it had
 	// come from a HTTP request rather than a UDP packet.
-	while (!quit) {
+	while (running()) {
 		char buff[512];
 		try {
+			if (!socket.waitForData(100)) continue; // so that it notices when it's told to stop
 			socket.recvFrom(buff, sizeof(buff));
 		}
 		catch (const std::system_error& ex) {
@@ -87,11 +89,6 @@ void MessageThread::receive(UDPSocket& socket)
 }
 
 
-
-void MessageThread::stop()
-{
-	this->quit = true;
-}
 
 // Replace any "from" chars in target with "to" chars. Returns the passed target string.
 std::string& MessageThread::replace(std::string& target, char from, char to)

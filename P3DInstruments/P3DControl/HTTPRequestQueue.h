@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <list>
 
 class HTTPURL;
@@ -12,6 +13,7 @@ class HTTPRequestQueue
 {
 	HANDLE          hReqQueue;
 	std::list<HTTPURL*> urls;
+	std::atomic<bool> stopping;
 
 	ULONG sendResponse(HTTPRequest& request, HTTPResponse& response);
 	ULONG sendPostResponse(HTTPRequest& request, HTTPResponse& response);
@@ -21,7 +23,8 @@ public:
 	virtual ~HTTPRequestQueue();
 	HANDLE handle() const { return hReqQueue; }
 	void addURL(const wchar_t* url);
-	ULONG receiveRequests();
+	ULONG receiveRequests();	// returns once stopped
+	void stop();				// from any thread
 	virtual void onGet(const HTTPRequest& request, HTTPResponse& response);
 	virtual void onPost(const HTTPRequest& request, HTTPResponse& response);
 };

@@ -93,6 +93,7 @@ public:
 		~BackgroundThread();
 		void registerForCleanup(Thread* instance);
 		virtual unsigned int run();
+		bool allFinished();	// once this thread has: false if any scripts are still running
 	};
 
 	static BackgroundThread cleanup;

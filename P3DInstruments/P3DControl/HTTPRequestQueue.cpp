@@ -83,6 +83,7 @@ TempFile::~TempFile() {
 
 HTTPRequestQueue::HTTPRequestQueue()
 	: hReqQueue(0)
+	, stopping(false)
 {
 	ULONG retCode = ::HttpCreateHttpHandle(
 		&hReqQueue,        // Req Queue
@@ -113,9 +114,17 @@ void HTTPRequestQueue::addURL(const wchar_t* url)
 	urls.push_back(pUrl);
 }
 
+// Ends receiveRequests, after the request it's dealing with if there is one. If that was just about
+// to wait for another then this has no effect, so call it until receiveRequests returns.
+void HTTPRequestQueue::stop()
+{
+	stopping = true;
+	::CancelIoEx(hReqQueue, NULL);
+}
+
 ULONG HTTPRequestQueue::receiveRequests()
 {
-	ULONG              result;
+	ULONG              result = NO_ERROR;
 	DWORD              bytesRead;
 
 	// Create an initial HTTP request with a buffer size of 2k.
@@ -123,7 +132,7 @@ ULONG HTTPRequestQueue::receiveRequests()
 
 	request.reset();
 
-	for (;;)
+	while (!stopping)
 	{
 		std::cout << "Initialised request ID " << request.id() << std::endl;
 
@@ -206,7 +215,7 @@ ULONG HTTPRequestQueue::receiveRequests()
 		}
 		else if (ERROR_INVALID_HANDLE == result || ERROR_OPERATION_ABORTED == result)
 		{
-			// The queue has been closed.
+			// The queue has been stopped or closed.
 			break;
 		}
 		else

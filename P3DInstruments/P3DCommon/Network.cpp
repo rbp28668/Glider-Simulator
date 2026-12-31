@@ -62,6 +62,20 @@ sockaddr_in UDPSocket::recvFrom(char* buffer, int len, int flags)
 		return from;
 	}
 	
+bool UDPSocket::waitForData(long mS)
+	{
+		fd_set sockets;
+		FD_ZERO(&sockets);
+		FD_SET(sock, &sockets);
+		timeval timeout = { mS / 1000, (mS % 1000) * 1000 };
+
+		int ret = ::select(0, &sockets, NULL, NULL, &timeout);
+		if (ret == SOCKET_ERROR) {
+			throw std::system_error(WSAGetLastError(), std::system_category(), "select failed");
+		}
+		return ret > 0;
+	}
+
 void UDPSocket::bind(unsigned short port)
 	{
 		sockaddr_in add;

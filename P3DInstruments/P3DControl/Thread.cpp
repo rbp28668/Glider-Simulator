@@ -33,9 +33,9 @@ void Thread::start()
 }
 
 // Wait for this object to finish.
-void Thread::waitToFinish()
+bool Thread::waitToFinish(DWORD mS)
 {
-	::WaitForSingleObject(threadHandle, INFINITE);
+	return ::WaitForSingleObject(threadHandle, mS) == WAIT_OBJECT_0;
 }
 
 void Thread::stop()

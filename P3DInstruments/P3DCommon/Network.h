@@ -25,6 +25,7 @@ public:
 	void sendTo(sockaddr_in& address, const char* buffer, int len, int flags = 0);
 	sockaddr_in recvFrom(char* buffer, int len, int flags = 0);
 	void bind(unsigned short port);
+	bool waitForData(long mS);	// false if nothing has arrived by then
 private:
 	SOCKET sock;
 };

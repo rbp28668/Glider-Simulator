@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 // Class to abstract a win32 thread.
 class Thread
@@ -6,7 +7,7 @@ class Thread
 private:
 	HANDLE threadHandle;
 	DWORD threadId;
-	bool shouldTerminate;
+	std::atomic<bool> shouldTerminate;
 
 	static DWORD WINAPI threadFunction(void * obj);
 
@@ -15,7 +16,7 @@ public:
 	virtual ~Thread();
 	void start();
 	virtual unsigned run() = 0;
-	void waitToFinish();
+	bool waitToFinish(DWORD mS = INFINITE);	// false if it's still running after that
 	void stop();
 	HANDLE handle() { return threadHandle; }
 	bool running() { return !shouldTerminate; }
