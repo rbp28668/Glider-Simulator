@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <iostream>
 #include "LuaThread.h"
+#include "Logger.h"
 
 LuaThread::LuaThread(Simulator* pSim)
 	: Thread(false)  // no autostart
@@ -25,6 +26,7 @@ LuaThread::~LuaThread()
 /// <returns>0 if the script was started, 1 if it couldn't be loaded</returns>
 int LuaThread::runFile(const std::string& fileName, std::string& errorMessage)
 {
+	script = fileName;
 	if (lua.loadFile(fileName, errorMessage)) {
 		delete this;  // as start not called so won't autodelete.
 		return 1;
@@ -40,8 +42,20 @@ int LuaThread::runFile(const std::string& fileName, std::string& errorMessage)
 unsigned LuaThread::run()
 {
 	std::string errorMessage;
-	if (lua.run(errorMessage)) {
-		// NOP - should probably log
+	bool failed;
+	try {
+		failed = lua.run(errorMessage) != 0;
+	}
+	catch (const std::exception& ex) { // from one of our functions, called by the script
+		failed = true;
+		errorMessage = ex.what();
+	}
+	catch (...) {
+		failed = true;
+		errorMessage = "Unexpected error";
+	}
+	if (failed) {
+		pSim->getLogger()->error(pSim, "Script " + script + " stopped: " + errorMessage);
 	}
 
 	if (pSim->isVerbose()) {

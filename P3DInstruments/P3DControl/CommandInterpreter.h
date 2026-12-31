@@ -22,6 +22,10 @@ public:
 
 	void add(MessageHandler* pHandler);
 	void remove(MessageHandler* pHandler);
+	// For problems with the threads that receive the commands
+	void logError(const std::string& message);
+	void logInfo(const std::string& message);
+
 	void process(const std::string& cmd, const std::string& params, std::string& output);
 
 };

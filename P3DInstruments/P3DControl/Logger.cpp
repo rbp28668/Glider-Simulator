@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <iostream>
 #include <sstream>
 #include <time.h>
 #include <iomanip>
@@ -42,13 +43,21 @@ void Logger::openOutput(Prepar3D* p3d)
 	assert(output == 0);
 
 	std::string path = getOutputPath(p3d);
-	output = new std::ofstream(path);
+	::CreateDirectoryA(path.substr(0, path.find_last_of('\\')).c_str(), NULL);	// usually there already
+
+	// Add to the day's log, as what happened before a restart may be just what's needed.
+	output = new std::ofstream(path, std::ios::app);
+	if (!*output) {
+		std::cerr << "Unable to write to the log " << path << std::endl;
+	}
 }
 
 
 // Writes the text string with initial timestamp.
 void Logger::write(Prepar3D* p3d, const std::string& text)
 {
+	CriticalSection::Lock lock(guard);
+
 	time_t now;
 	time(&now);
 	tm t;

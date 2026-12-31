@@ -3,6 +3,8 @@
 #include "Thread.h"
 #include "CommandInterpreter.h"
 
+class UDPSocket;
+
 // Thread to receive UDP messages.
 class MessageThread : public Thread
 {
@@ -18,6 +20,7 @@ private:
 	bool quit;
 	CommandInterpreter* pInterpreter;
 
+	void receive(UDPSocket& socket);
 	void process(const std::string& cmd, const std::string& params);
 
 };

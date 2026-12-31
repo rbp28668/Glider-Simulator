@@ -65,6 +65,18 @@ void CommandInterpreter::remove(MessageHandler* pHandler)
 	handlers.erase(pHandler->getName());
 }
 
+void CommandInterpreter::logError(const std::string& message)
+{
+	std::cerr << message << std::endl;
+	static_cast<Simulator*>(pSim)->getLogger()->error(pSim, message);
+}
+
+void CommandInterpreter::logInfo(const std::string& message)
+{
+	std::cout << message << std::endl;
+	static_cast<Simulator*>(pSim)->getLogger()->info(pSim, message);
+}
+
 // Runs a command. Nothing it throws gets any further: an exception escaping from here would
 // end the program, and P3D only starts it once.
 void CommandInterpreter::process(const std::string& cmd, const std::string& params, std::string& output)
@@ -81,7 +93,7 @@ void CommandInterpreter::process(const std::string& cmd, const std::string& para
 		reason = "Unexpected error";
 	}
 
-	std::cerr << "Problem processing " << cmd << ": " << reason << std::endl;
+	logError("Problem processing " + cmd + ": " + reason);
 	output.clear();	// may hold part of a reply
 	JSONWriter json(output);
 	json.add("status", "FAILED")

@@ -2,6 +2,7 @@
 #include <string>
 #include <iostream>
 #include <assert.h>
+#include <system_error>
 #include "MessageThread.h"
 #include "../P3DCommon/Network.h"
 
@@ -22,15 +23,47 @@ MessageThread::~MessageThread()
 {
 }
 
+// Nothing may escape from here, as it would end the program. If the port can't be used, perhaps
+// because another program has it, then keep trying.
 unsigned MessageThread::run()
+{
+	static const DWORD RETRY_TIME = 5000; // ms
+	std::string problem;
+	while (!quit) {
+		try {
+			UDPSocket socket;
+			socket.bind(port);
+			if (!problem.empty()) {
+				pInterpreter->logInfo("UDP messages are being received again");
+				problem.clear();
+			}
+			receive(socket);
+		}
+		catch (const std::exception& ex) {
+			if (problem != ex.what()) { // only once, however long it lasts
+				problem = ex.what();
+				pInterpreter->logError("Can't receive UDP messages on port " + std::to_string(port) + ": " + problem);
+			}
+			::Sleep(RETRY_TIME);
+		}
+	}
+	return 0;
+}
+
+void MessageThread::receive(UDPSocket& socket)
 {
 	// Takes a single URL like string and splits it into path and params as if it had
 	// come from a HTTP request rather than a UDP packet.
-	UDPSocket socket;
-	socket.bind(port);
 	while (!quit) {
 		char buff[512];
-		sockaddr_in from = socket.recvFrom(buff, sizeof(buff));
+		try {
+			socket.recvFrom(buff, sizeof(buff));
+		}
+		catch (const std::system_error& ex) {
+			if (ex.code().value() != WSAEMSGSIZE) throw;
+			pInterpreter->logError("Ignored a UDP message that was too long");
+			continue;
+		}
 
 		std::string msg(buff);
 		std::string cmd;
@@ -51,7 +84,6 @@ unsigned MessageThread::run()
 
 		process(cmd, param);
 	}
-	return 0;
 }
 
 

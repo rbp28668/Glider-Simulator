@@ -79,6 +79,7 @@ Fixes in the shared `LaunchController`, so they also affect `P3DWinch`:
 
 - **Web API and Lua:** launch, release, set power, fade, wing drop and status. The commands, an example script and how they reach the DLL are in `P3DInstruments/P3DControl/EVENTS.md`.
 - **DLL:** `WinchRemote` has its own SimConnect connection. It also takes P3D's `TOW_PLANE_RELEASE`.
+- **P3DControl's log:** it now adds to the day's log instead of overwriting it. It also logs scripts that stop with an error, and requests that fail unexpectedly. If the UDP port or web address can't be used, it logs that once and tries again every 5 seconds, instead of ending. Tested outside P3D only.
 - **Surviving bad requests:** P3DControl now answers `FAILED` to a bad number or a script with a syntax error, and carries on if a client gives up waiting. Finished scripts are now tidied up; before, that waited forever. The station sends its commands in order, with a time limit. Tested against a fake SimConnect only.
 - **Moving the station onto the web API:** the plan is in `CGC_Sim_IOS/API_MIGRATION.md`. All five steps are done, and the station no longer uses SimConnect. The buttons for pause, slew, cable release, aerotow, reset, freeze, scenarios and snapshots go through P3DControl, so **they do nothing if it isn't running**; the station shows a message above the airspeed if so. It gets P3D's state from the new `sim/status` command, and the wind from `weather/here` and `weather/set_wind`, so **P3DControl and the station must be updated together**. It also gets its scenario and script lists from P3DControl, and closes P3D through it. Tested against a fake P3D only.
 - **Instructor station:** a Winch tab (`WinchPanel.xaml`) shows the stage, power and cable tension. Buttons are only enabled when they'd work, and the reason is shown if a command is refused.
@@ -194,9 +195,9 @@ So once the DLL stops flying the glider, P3D leaves it where it is, and somethin
 | Mode normal, "sent" different from P3D's position | P3D not doing what the DLL asks. Look for "P3D refused to ...". |
 | Lines stop, or "updates" falls to almost nothing | P3D no longer updating the DLL |
 
-"Sent" is the position the flight model last asked P3D for, and "updates" is how often P3D has called the DLL since the previous line. The log also has SimConnect and sound failures. These additions pass tests with a fake P3D but haven't been run in P3D yet.
+"Sent" is the position the flight model last asked P3D for, and "updates" is how often P3D has called the DLL since the previous line. The log also has SimConnect and sound failures. In a launch to 1,460 ft in P3D on the development PC, "sent" matched P3D's position on every line and nothing was refused.
 
-**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. Run `Check.cmd` before starting P3D, as P3DControl overwrites its log for the day when it starts. It collects the flight log, P3DControl's logs (without the logons), the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
+**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. Run `Check.cmd` before starting P3D, as versions of P3DControl from before 31 December 2026 overwrite the day's log when they start. It collects the flight log, P3DControl's logs (without the logons), the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
 
 ### Airbrake lever on the simulator
 
@@ -221,7 +222,7 @@ Decided on 31 December 2026 to leave this as it is for now. P3DControl is a sepa
 ## Open questions
 
 - Is P3D's wind vector (`m_vWind`) the way the wind blows, as the DLL assumes, or where it comes from? The SDK doesn't say. Check with a parked glider: a headwind should show on the ASI, and a crosswind from the right should blow the yaw string left.
-- Does P3D pass `TOW_PLANE_RELEASE` to the DLL's SimConnect connection? P3DControl sends it for the station's Yellow Knob button. The Winch tab doesn't depend on it.
+- Does the station's Yellow Knob button release the winch cable? Probably not: P3D gives two SimConnect errors when the DLL starts, an unknown name (7) then an unknown ID (3), and their packet numbers match the DLL's request for `TOW_PLANE_RELEASE`. P3DControl asks for the same name, so may have the same trouble. Try the button during a launch. The Winch tab doesn't depend on it.
 - Is the Teensy's cable release P3D button 0? It's the first button in `joystick.ino`, so it should be.
 
 - After a scenario reset changes the winch glider to another aircraft, P3D seems to keep the winch glider's joystick assignments, so the joystick does nothing. Its saved assignments aren't affected. Does choosing the aircraft again in the Vehicle screen fix it? Using a scenario saved with the winch glider should avoid it.

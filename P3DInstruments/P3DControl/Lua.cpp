@@ -157,7 +157,8 @@ int Lua::run(char** lines, std::string& errorMessage)
 static void handleError(lua_State* L, std::string& errorMessage) {
     size_t len;
     const char* errmsg = lua_tolstring(L, -1, &len);
-    errorMessage = std::string(errmsg, len);
+    // A script can raise an error with something that isn't text
+    errorMessage = errmsg ? std::string(errmsg, len) : std::string("error without a message");
     std::cout << errorMessage << std::endl;
     lua_pop(L, 1); // remove error message
 }

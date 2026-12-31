@@ -192,7 +192,7 @@ The DLL opens its own SimConnect connection. The names and layout are shared in 
 
 - **Commands** are SimConnect client events: `CGC.WinchLaunch`, `CGC.WinchRelease`, `CGC.WinchSetPower`, `CGC.WinchFade`, `CGC.WingDropLeft` and `CGC.WingDropRight`.
 - **Status** is a client data area, `CGC.WinchStatus`, sent 6 times a second. P3DControl reports `available: false` if there's nothing for 2 seconds.
-- **`TOW_PLANE_RELEASE`** also drops the cable, so the instructor station's Yellow Knob button should work.
+- **`TOW_PLANE_RELEASE`** also drops the cable, so the instructor station's Yellow Knob button should work. P3D seems to refuse the DLL's request for this event, though: see the open questions in `handover.md`.
 
 The DLL's own property events (`WinchPowerUp`, `CableReleasePull` and so on) are for keys and buttons, and still can't be sent with `cmd`.
 

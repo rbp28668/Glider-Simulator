@@ -7,6 +7,7 @@ class LuaThread :
 {
     Lua lua;
     Simulator* pSim;
+    std::string script;
 public:
     LuaThread(Simulator* pSim);
     virtual ~LuaThread();
