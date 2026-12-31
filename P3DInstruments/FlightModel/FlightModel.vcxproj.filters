@@ -42,6 +42,9 @@
     <ClInclude Include="contact_point.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="bad_values.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="control_inputs.h">
       <Filter>Header Files</Filter>
     </ClInclude>

@@ -94,6 +94,20 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     ULONGLONG m_stopLogTime = 0;
 
     void LogProgress(int mode, double dDeltaT);
+
+    // For telling the flight model's faults from P3D's: what P3D was last asked to do, and whether it did.
+    DXYZ m_sentPosition = {};    // lon, alt, lat
+    DXYZ m_sentOrientation = {}; // pitch, heading, bank
+    DXYZ m_sentVelocity = {};    // feet/sec, world axes
+    int m_updateCount = 0;       // calls to Update since the last line of the log
+    HRESULT m_surfaceResult = S_OK;
+    HRESULT m_weatherResult = S_OK;
+    HRESULT m_positionResult = S_OK;
+    int m_resultsLogged = 0;
+    unsigned long m_loggedBadValues = 0;
+    ULONGLONG m_nextBadValuesTime = 0;
+    void LogResult(const char* action, HRESULT result, HRESULT& last);
+    void LogBadValues();
     void ReportInterruptedLaunch(const char* reason);
 
     void SyncStateFromBase();

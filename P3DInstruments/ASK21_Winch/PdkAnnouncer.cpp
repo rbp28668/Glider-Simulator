@@ -2,6 +2,7 @@
 #include <string>
 #include <atlcomcli.h>
 #include <InitGuid.h> // must come after atlcomcli.h
+#include "FlightLog.h"
 #include "PdkAnnouncer.h"
 
 using namespace P3D;
@@ -36,7 +37,7 @@ void PdkAnnouncer::showText(const char* text)
 {
 }
 
-// A missing sound mustn't affect the launch, so failures are only reported to the debugger.
+// A missing sound mustn't affect the launch, so failures are only reported to the debugger and the log.
 void PdkAnnouncer::playSound(const char* name)
 {
     if (m_spSound)
@@ -59,6 +60,7 @@ void PdkAnnouncer::playSound(const char* name)
         || FAILED(spUnknown->QueryInterface(IID_ISoundInstanceV440, (void**)&m_spSound)))
     {
         OutputDebugStringW((L"ASK21_Winch: unable to load sound " + path + L"\n").c_str());
+        FlightLog::instance().write("Unable to load sound %s.wav", name);
         return;
     }
 
@@ -66,5 +68,6 @@ void PdkAnnouncer::playSound(const char* name)
     if (FAILED(m_spSound->Play()))
     {
         OutputDebugStringW((L"ASK21_Winch: unable to play sound " + path + L"\n").c_str());
+        FlightLog::instance().write("Unable to play sound %s.wav", name);
     }
 }

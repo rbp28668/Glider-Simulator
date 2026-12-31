@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include "bad_values.h"
 #include <cmath>
 #include <algorithm>
 
@@ -28,7 +29,11 @@ class Model {
 
 	inline NumberT safe_value(NumberT value, NumberT dflt = 0.0) {
 		// Return default if value is NaN or Inf.
-		return isnan(value) || isinf(value) ? dflt : value;
+		if (isnan(value) || isinf(value)) {
+			++bad_value_count();
+			return dflt;
+		}
+		return value;
 	}
 
 

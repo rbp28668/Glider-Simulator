@@ -1,5 +1,6 @@
 ﻿
 #include "simulation.h"
+#include "bad_values.h"
 
 
 
@@ -11,7 +12,11 @@ NumberT Simulation::clamp(NumberT value, NumberT min_val, NumberT max_val) {
 
 // Return default if value is NaN or Inf.
 NumberT Simulation::safe_value(NumberT value, NumberT dflt) {
-	return  (isnan(value) || isinf(value)) ? dflt : value;
+	if (isnan(value) || isinf(value)) {
+		++bad_value_count();
+		return dflt;
+	}
+	return value;
 }
 
 

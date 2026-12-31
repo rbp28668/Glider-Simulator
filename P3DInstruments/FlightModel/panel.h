@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bad_values.h"
 #include <cmath>
 #include <algorithm>
 
@@ -56,7 +57,11 @@ protected:
     inline NumberT safe_value(NumberT value, NumberT dflt = 0.0f)
     {
         // Return default if value is NaN or Inf.
-        return (std::isnan(value) || std::isinf(value)) ? dflt : value;
+        if (std::isnan(value) || std::isinf(value)) {
+            ++bad_value_count();
+            return dflt;
+        }
+        return value;
     }
 
 

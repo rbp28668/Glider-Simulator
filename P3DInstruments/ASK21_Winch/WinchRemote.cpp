@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include <SimConnect.h>
+#include "FlightLog.h"
 #include "WinchRemote.h"
 
 using WinchProtocol::Command;
@@ -30,10 +31,12 @@ void WinchRemote::start()
 {
 	if (m_hSimConnect) return;
 
-	if (FAILED(::SimConnect_Open(&m_hSimConnect, "ASK21_Winch", NULL, 0, 0, SIMCONNECT_OPEN_CONFIGINDEX_LOCAL)))
+	const HRESULT opened = ::SimConnect_Open(&m_hSimConnect, "ASK21_Winch", NULL, 0, 0, SIMCONNECT_OPEN_CONFIGINDEX_LOCAL);
+	if (FAILED(opened))
 	{
 		m_hSimConnect = NULL;
 		OutputDebugStringW(L"ASK21_Winch: can't open SimConnect, so no remote control of the winch\n");
+		FlightLog::instance().write("Can't open SimConnect (0x%08lx), so no remote control, messages or reset after a crash", (unsigned long)opened);
 		return;
 	}
 
@@ -137,6 +140,14 @@ void CALLBACK WinchRemote::dispatch(SIMCONNECT_RECV* pData, DWORD cbData, void* 
 		swprintf_s(text, L"ASK21_Winch: SimConnect exception %lu, packet %lu, parameter %lu\n",
 			pException->dwException, pException->dwSendID, pException->dwIndex);
 		OutputDebugStringW(text);
+
+		static int logged = 0;
+		if (logged < 100) // so that one that repeats can't fill the disk
+		{
+			++logged;
+			FlightLog::instance().write("SimConnect exception %lu, packet %lu, parameter %lu",
+				pException->dwException, pException->dwSendID, pException->dwIndex);
+		}
 		break;
 	}
 	}

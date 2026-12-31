@@ -3,6 +3,7 @@
 
 #include "WinchableGlider.h"
 #include "FlightLog.h"
+#include "../FlightModel/bad_values.h"
 #include "WinchRemote.h"
 
 static const double GRAVITY = 9.81; // m/s^2, as in the flight model
@@ -361,14 +362,40 @@ void WinchableGlider::ReportInterruptedLaunch(const char* reason)
     }
 }
 
+// Log when P3D starts or stops refusing something it's asked for on every update.
+void WinchableGlider::LogResult(const char* action, HRESULT result, HRESULT& last)
+{
+    static const int MAX_LOGGED = 100; // so that one that keeps changing can't fill the disk
+    if (result == last) return;
+    last = result;
+    if (m_resultsLogged < MAX_LOGGED && m_pBaseObject->IsUser())
+    {
+        ++m_resultsLogged;
+        FlightLog::instance().write("P3D %s %s (0x%08lx)", FAILED(result) ? "refused to" : "agreed to", action, (unsigned long)result);
+    }
+}
+
+// Log that the flight model has had to replace invalid numbers, at most once a second.
+void WinchableGlider::LogBadValues()
+{
+    const unsigned long count = bad_value_count();
+    const ULONGLONG now = GetTickCount64();
+    if (count == m_loggedBadValues || now < m_nextBadValuesTime || !m_pBaseObject->IsUser()) return;
+    FlightLog::instance().write("Flight model has replaced %lu invalid numbers, %lu of them new", count, count - m_loggedBadValues);
+    m_loggedBadValues = count;
+    m_nextBadValuesTime = now + 1000;
+}
+
 // Log every change of mode or launch stage, and the flight each second from the start of a launch
 // until a minute after the last change. The position is what P3D has, not the flight model, so
-// that it shows what P3D does with the glider while the flight model isn't in control.
+// that it shows what P3D does with the glider while the flight model isn't in control. "Sent" is
+// what the flight model last asked for: the two should match unless P3D has taken over.
 void WinchableGlider::LogProgress(int mode, double dDeltaT)
 {
     static const ULONGLONG KEEP_LOGGING = 60000; // ms
     const ULONGLONG now = GetTickCount64();
     const int stage = GetLaunchStage();
+    ++m_updateCount;
 
     const bool changed = mode != m_loggedMode || stage != m_loggedStage;
     if (changed)
@@ -388,6 +415,8 @@ void WinchableGlider::LogProgress(int mode, double dDeltaT)
         return;
     }
     m_nextLogTime = now + 1000;
+    const int updates = m_updateCount;
+    m_updateCount = 0;
 
     DXYZ position, orientation, velocity, rotation; // as in SyncStateFromBase
     if (FAILED(m_pBaseObject->GetPosition(position, orientation, velocity, rotation)))
@@ -396,11 +425,14 @@ void WinchableGlider::LogProgress(int mode, double dDeltaT)
     }
     static const double DEGREES = 180 / 3.14159265358979;
     FlightLog::instance().write("lat %.6f lon %.6f alt %.0f ft, ground %.0f ft, pitch %.1f bank %.1f hdg %.1f, "
-        "velocity N %.1f E %.1f up %.1f ft/s, IAS %.0f kt, G %.1f, stick %.2f %.2f rudder %.2f airbrake %.2f, tension %.0f N, dt %.4f",
+        "velocity N %.1f E %.1f up %.1f ft/s, IAS %.0f kt, G %.1f, stick %.2f %.2f rudder %.2f airbrake %.2f, tension %.0f N, dt %.4f, "
+        "updates %d, sent lat %.6f lon %.6f alt %.0f ft, pitch %.1f bank %.1f, up %.1f ft/s",
         position.dZ * DEGREES, position.dX * DEGREES, position.dY, m_SurfaceInfo.m_fElevation,
         -orientation.dX * DEGREES, -orientation.dZ * DEGREES, orientation.dY * DEGREES,
         velocity.dZ, velocity.dX, velocity.dY, GetIndicatedAirspeed() * 0.592484, GetGForce(),
-        m_controls.elevator, m_controls.aileron, m_controls.rudder, m_controls.spoiler, GetCableTension(), dDeltaT);
+        m_controls.elevator, m_controls.aileron, m_controls.rudder, m_controls.spoiler, GetCableTension(), dDeltaT,
+        updates, m_sentPosition.dZ * DEGREES, m_sentPosition.dX * DEGREES, m_sentPosition.dY,
+        -m_sentOrientation.dX * DEGREES, -m_sentOrientation.dZ * DEGREES, m_sentVelocity.dY);
 }
 
 // ISimObjectV440::OnModeChange
@@ -1240,8 +1272,8 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         GetGlobalData();
 
         //Update surface and weather info
-        m_pBaseObject->GetSurfaceInformation(m_SurfaceInfo, NULL);
-        m_pBaseObject->GetWeatherInformation(m_WeatherInfo);
+        LogResult("give the ground height", m_pBaseObject->GetSurfaceInformation(m_SurfaceInfo, NULL), m_surfaceResult);
+        LogResult("give the weather", m_pBaseObject->GetWeatherInformation(m_WeatherInfo), m_weatherResult);
 
         FXYZ windVector = m_WeatherInfo.m_vWind; // in feet per second
 
@@ -1267,6 +1299,7 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         // Advance the flight model by exactly the time P3D has asked for.
         m_flightModel.advance(dDeltaT, m_controls, world);
         UpdateFeltForce(dDeltaT);
+        LogBadValues();
 
         const NumberT earthPolarRadius = ms_WorldConstants.m_dPolarRadius * FEET_TO_METRES;
         const NumberT earthEquatorialRadius = ms_WorldConstants.m_dEquatorialRadius * FEET_TO_METRES;
@@ -1349,7 +1382,10 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
             bool bOnGround = m_flightModel.is_on_ground();
 
             //Update Prepar3D object
-            m_pBaseObject->SetPosition(vdPos, vdOrient, vdVel, vdRotVel, bOnGround, dDeltaT);
+            LogResult("move the glider", m_pBaseObject->SetPosition(vdPos, vdOrient, vdVel, vdRotVel, bOnGround, dDeltaT), m_positionResult);
+            m_sentPosition = vdPos;
+            m_sentOrientation = vdOrient;
+            m_sentVelocity = vdVel;
         }
 
         CheckLimits(dDeltaT);

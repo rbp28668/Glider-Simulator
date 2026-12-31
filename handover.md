@@ -190,9 +190,13 @@ So once the DLL stops flying the glider, P3D leaves it where it is, and somethin
 |---|---|
 | "slew is on", height rising | Slew with a climb command. The main suspect: on the development PC, joystick button 2 is "slew up" in slew, and on the Teensy that's the gear lever's "up" switch. |
 | Moved by another program, or a freeze with height rising | Another program setting the height, such as a script or `P3DWinch` |
-| Mode normal, height rising | The DLL still flying it, but wrongly |
+| Mode normal, height rising, "sent" the same as P3D's position | The DLL still flying it, but wrongly. "Flight model has replaced ... invalid numbers" means a calculation failed. |
+| Mode normal, "sent" different from P3D's position | P3D not doing what the DLL asks. Look for "P3D refused to ...". |
+| Lines stop, or "updates" falls to almost nothing | P3D no longer updating the DLL |
 
-**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. `Check.cmd` collects the log, the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
+"Sent" is the position the flight model last asked P3D for, and "updates" is how often P3D has called the DLL since the previous line. The log also has SimConnect and sound failures. These additions pass tests with a fake P3D but haven't been run in P3D yet.
+
+**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. Run `Check.cmd` before starting P3D, as P3DControl overwrites its log for the day when it starts. It collects the flight log, P3DControl's logs (without the logons), the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
 
 ### Airbrake lever on the simulator
 
