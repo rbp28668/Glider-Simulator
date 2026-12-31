@@ -23,8 +23,14 @@ namespace CGC_Sim_IOS
         private static string lastError = "";
         private static DateTime lastErrorTime = DateTime.MinValue;
 
+        // Everything written to the console. The window shows it once there is one.
+        public static readonly MessageLog Messages = new MessageLog(Console.Out, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "CGC_Sim_IOS messages.log"));
+
         public App()
         {
+            Console.SetOut(Messages);
+            Console.WriteLine("Station started");
             DispatcherUnhandledException += App_DispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         }

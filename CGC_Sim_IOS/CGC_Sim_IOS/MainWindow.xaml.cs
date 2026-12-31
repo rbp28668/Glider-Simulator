@@ -183,7 +183,7 @@ namespace CGC_Sim_IOS
 
 #if (DEBUG)
 #else
-            Console.SetOut(outputter);
+            App.Messages.Screen = outputter;
 #endif
 
         }

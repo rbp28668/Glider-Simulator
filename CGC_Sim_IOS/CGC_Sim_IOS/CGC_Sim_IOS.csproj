@@ -109,6 +109,7 @@
       <SubType>Designer</SubType>
     </ApplicationDefinition>
     <Compile Include="IgcManager.cs" />
+    <Compile Include="MessageLog.cs" />
     <Compile Include="LuaScriptManager.cs" />
     <Compile Include="Scenario.cs" />
     <Compile Include="Simulator.cs" />
