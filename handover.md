@@ -165,6 +165,24 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 2. Check winch control in P3D. Load the winch glider with P3DControl running and open `http://localhost/p3dapi/winch/status`: it should say `available: true`. Then try the Winch tab, and the Yellow Knob button during a launch.
 3. Check the instructor station with P3D: that it starts P3D with the default scenario, lists the scenarios, that Kill P3D closes it, and that a release build closes P3D and shuts down the PC.
 
+## To investigate
+
+### Glider froze during a launch on the simulator (reported 31 December 2026)
+
+With the release DLL on the simulator (Windows 10), the launch started correctly. At roughly 60 knots and a couple of hundred feet the glider stopped responding to the controls. Its attitude was frozen, and it kept rising vertically without moving forward. **The cause isn't known.**
+
+- **Ruled out:** the station's Slew tab wasn't in use, and WinchX was shut down. 400 simulated launches with the release code, in the harness with a fake P3D, didn't reproduce it.
+- **Still possible:** slew turned on another way (such as the Y key), another program freezing or moving the glider (`P3DWinch` freezes it when it takes over), the DLL deciding it had crashed, or something between P3D and the DLL that the harness can't show.
+- **To find out:** the DLL now writes `ASK21_Winch.log` beside itself, and shows "Winch launch stopped: ..." in red if something interrupts a launch. Tested in the harness only. There's no record of the release build being flown in P3D on the development PC, so try that first.
+
+### The DLL's own use of SimConnect
+
+Decided on 31 December 2026 to leave this as it is for now. P3DControl is a separate program, so SimConnect is the right link for it, and the DLL needs a connection as the other end. The DLL also uses that connection for two things of its own: the on-screen text and the scenario reset after a crash.
+
+- **Problem:** if SimConnect doesn't open, that's only reported to a debugger. A crash would still stop the glider, but with no message and no reset. It isn't known whether this has happened.
+- **Possible changes, not made:** put SimConnect failures and exceptions in `ASK21_Winch.log`, and don't stop the glider after a crash if there's no connection to reset it.
+- **Alternative for the reset:** `LoadScenario` in the PDK's `IScenarioManagerV453` could reload the current scenario without SimConnect. It may be slower than `SITUATION_RESET`. No simple PDK call was found for the on-screen text.
+
 ## Open questions
 
 - Is P3D's wind vector (`m_vWind`) the way the wind blows, as the DLL assumes, or where it comes from? The SDK doesn't say. Check with a parked glider: a headwind should show on the ASI, and a crosswind from the right should blow the yaw string left.

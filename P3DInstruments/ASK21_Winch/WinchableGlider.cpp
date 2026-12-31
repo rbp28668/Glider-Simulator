@@ -2,6 +2,7 @@
 
 
 #include "WinchableGlider.h"
+#include "FlightLog.h"
 #include "WinchRemote.h"
 
 static const double GRAVITY = 9.81; // m/s^2, as in the flight model
@@ -83,7 +84,13 @@ HRESULT WinchableGlider::MainSimulation::SaveLoadState(__in __notnull PSaveLoadC
 // Delegate updates to parent object.
 HRESULT WinchableGlider::MainSimulation::Update(double dDeltaT){
     if (m_pGlider != 0) {
-        return m_pGlider->Update(dDeltaT);
+        try {
+            return m_pGlider->Update(dDeltaT);
+        }
+        catch (const std::exception& e) { // only to record it: P3D deals with it as before
+            FlightLog::instance().write("Exception in update: %s", e.what());
+            throw;
+        }
     }
     else {
         return E_FAIL;
@@ -311,11 +318,97 @@ HRESULT WinchableGlider::SetSupportsLabels(BOOL bOn){
     return S_OK; 
 }    
 
+// What P3D's mode flags mean, for people.
+static std::string DescribeMode(int mode)
+{
+    static const struct { int flag; const char* name; } names[] = {
+        { SIMOBJECT_MODE_PAUSE, "paused" },
+        { SIMOBJECT_MODE_SLEW, "slew is on" },
+        { SIMOBJECT_MODE_DISABLED, "disabled" },
+        { SIMOBJECT_MODE_CRASH, "crashed" },
+        { SIMOBJECT_MODE_FREEZE_POSITION, "position frozen" },
+        { SIMOBJECT_MODE_FREEZE_ATTITUDE, "attitude frozen" },
+        { SIMOBJECT_MODE_FREEZE_ALTITUDE, "altitude frozen" },
+        { SIMOBJECT_MODE_FREEZE_LATLON, "lat/lon frozen" },
+    };
+    std::string text;
+    for (const auto& name : names)
+    {
+        if (mode & name.flag)
+        {
+            text += (text.empty() ? "" : ", ") + std::string(name.name);
+            mode &= ~name.flag;
+        }
+    }
+    if (mode != 0)
+    {
+        char other[20];
+        sprintf_s(other, "0x%x", mode);
+        text += (text.empty() ? "" : ", ") + std::string(other);
+    }
+    return text.empty() ? "normal" : text;
+}
+
+// Something other than the pilot, the instructor or the winch is about to end the launch. Without
+// this the glider just stops flying, with nothing to say why.
+void WinchableGlider::ReportInterruptedLaunch(const char* reason)
+{
+    if (m_launcher.isLaunching() && m_pBaseObject->IsUser())
+    {
+        const std::string text = std::string("Winch launch stopped: ") + reason;
+        FlightLog::instance().write("%s", text.c_str());
+        WinchRemote::instance().showText(text, 15.0f);
+    }
+}
+
+// Log every change of mode or launch stage, and the flight each second from the start of a launch
+// until a minute after the last change. The position is what P3D has, not the flight model, so
+// that it shows what P3D does with the glider while the flight model isn't in control.
+void WinchableGlider::LogProgress(int mode, double dDeltaT)
+{
+    static const ULONGLONG KEEP_LOGGING = 60000; // ms
+    const ULONGLONG now = GetTickCount64();
+    const int stage = GetLaunchStage();
+
+    const bool changed = mode != m_loggedMode || stage != m_loggedStage;
+    if (changed)
+    {
+        FlightLog::instance().write("Mode %s (0x%x), launch stage %d%s", DescribeMode(mode).c_str(), mode, stage,
+            m_bBroken ? ", broken" : "");
+        m_loggedMode = mode;
+        m_loggedStage = stage;
+        m_stopLogTime = now + KEEP_LOGGING;
+    }
+    if (stage != 0)
+    {
+        m_stopLogTime = now + KEEP_LOGGING;
+    }
+    if (now >= m_stopLogTime || (now < m_nextLogTime && !changed))
+    {
+        return;
+    }
+    m_nextLogTime = now + 1000;
+
+    DXYZ position, orientation, velocity, rotation; // as in SyncStateFromBase
+    if (FAILED(m_pBaseObject->GetPosition(position, orientation, velocity, rotation)))
+    {
+        return;
+    }
+    static const double DEGREES = 180 / 3.14159265358979;
+    FlightLog::instance().write("lat %.6f lon %.6f alt %.0f ft, ground %.0f ft, pitch %.1f bank %.1f hdg %.1f, "
+        "velocity N %.1f E %.1f up %.1f ft/s, IAS %.0f kt, G %.1f, stick %.2f %.2f rudder %.2f airbrake %.2f, tension %.0f N, dt %.4f",
+        position.dZ * DEGREES, position.dX * DEGREES, position.dY, m_SurfaceInfo.m_fElevation,
+        -orientation.dX * DEGREES, -orientation.dZ * DEGREES, orientation.dY * DEGREES,
+        velocity.dZ, velocity.dX, velocity.dY, GetIndicatedAirspeed() * 0.592484, GetGForce(),
+        m_controls.elevator, m_controls.aileron, m_controls.rudder, m_controls.spoiler, GetCableTension(), dDeltaT);
+}
+
 // ISimObjectV440::OnModeChange
 //Called when a mode has changed, with the new mode bitfield
 void WinchableGlider::OnModeChange(int bfMode){
     if (IsExternallyPositioned(bfMode)) {
         m_bResyncNeeded = true;
+        ReportInterruptedLaunch(DescribeMode(bfMode).c_str());
         CancelLaunch();
     }
 }
@@ -327,6 +420,10 @@ void WinchableGlider::OnPositionInit() {
     if (m_bBroken && !(m_pBaseObject->GetMode() & SIMOBJECT_MODE_CRASH)) {
         WinchRemote::instance().cancelReset();
     }
+    if (m_pBaseObject->IsUser()) {
+        FlightLog::instance().write("Moved by P3D or another program, mode %s", DescribeMode(m_pBaseObject->GetMode()).c_str());
+    }
+    ReportInterruptedLaunch("glider moved by P3D or another program");
     SyncStateFromBase();
 }
 
@@ -950,6 +1047,8 @@ void WinchableGlider::Break(LimitMonitor::Crash cause, double dDeltaT)
     m_bBroken = true;
     if (m_pBaseObject->IsUser())
     {
+        FlightLog::instance().write("Crashed: %s, airspeed %.0f km/h, %.1f G, touchdown %.1f m/s", DescribeCrash(cause),
+            m_flightModel.getIndicatedAirspeed() * 3.6, GetGForce(), m_limits.touchdown_speed());
         WinchRemote::instance().showText(std::string("Crashed: ") + DescribeCrash(cause), CRASH_WAIT);
         WinchRemote::instance().scheduleReset(CRASH_WAIT);
     }
@@ -1116,12 +1215,14 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
     if (IsExternallyPositioned(mode))
     {
         m_bResyncNeeded = true;
+        ReportInterruptedLaunch(DescribeMode(mode).c_str());
         CancelLaunch();
     }
 
     const bool isUser = m_pBaseObject->IsUser() != FALSE;
     if (isUser)
     {
+        LogProgress(mode, dDeltaT);
         HandleRemoteCommands();
     }
 

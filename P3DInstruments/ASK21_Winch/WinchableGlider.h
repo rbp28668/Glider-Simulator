@@ -87,6 +87,15 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     // Crashed, and P3D hasn't moved the glider since. It stays where it is until the scenario is reset.
     bool m_bBroken = false;
 
+    // For the log. See FlightLog.
+    int m_loggedMode = 0;
+    int m_loggedStage = 0;
+    ULONGLONG m_nextLogTime = 0;  // GetTickCount64() values
+    ULONGLONG m_stopLogTime = 0;
+
+    void LogProgress(int mode, double dDeltaT);
+    void ReportInterruptedLaunch(const char* reason);
+
     void SyncStateFromBase();
     void CancelLaunch();
     void ResetWinchPower();

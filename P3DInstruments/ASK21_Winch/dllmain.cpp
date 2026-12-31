@@ -7,6 +7,7 @@
 #include <InitGuid.h>
 #include <ISimObject.h>
 
+#include "FlightLog.h"
 #include "WinchRemote.h"
 
 using namespace P3D;
@@ -51,6 +52,8 @@ void __stdcall DLLStart(IPdk* pPdk)
 {
 	OutputDebugString(L"DLLStart");
 
+	FlightLog::instance().start();
+
 	CComPtr<ISimObjectManagerV400> spSimObjectMgr;  //Smart pointer reference to SimObject Manager
 
 	HRESULT hr = E_FAIL;
@@ -82,9 +85,12 @@ void __stdcall DLLStart(IPdk* pPdk)
 	}
 
 	WinchRemote::instance().start();
+	FlightLog::instance().write("Started");
+	return;
 
 Error:
 
+	FlightLog::instance().write("Failed to start");
 	return;
 }
 
@@ -92,4 +98,5 @@ Error:
 void __stdcall DLLStop()
 {
 	WinchRemote::instance().stop();
+	FlightLog::instance().stop();
 }
