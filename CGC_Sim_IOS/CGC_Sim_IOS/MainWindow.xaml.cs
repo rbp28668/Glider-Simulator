@@ -220,18 +220,26 @@ namespace CGC_Sim_IOS
             int time = 5000;
             do
             {
-                Process[] p = Process.GetProcessesByName("WinchX");
-                if (p.Count() > 0)
+                // An error that got out of this thread would close the station.
+                try
                 {
-                    // check that it's not the main WinchX! dialog showing
-                    if (!p[0].MainWindowTitle.Contains("!"))
+                    Process[] p = Process.GetProcessesByName("WinchX");
+                    if (p.Count() > 0)
                     {
-                        SetForegroundWindow(p[0].MainWindowHandle);
-                        SendKeys.SendWait("N");
-                        Console.WriteLine("WinchX dialog closed");
+                        // check that it's not the main WinchX! dialog showing
+                        if (!p[0].MainWindowTitle.Contains("!"))
+                        {
+                            SetForegroundWindow(p[0].MainWindowHandle);
+                            SendKeys.SendWait("N");
+                            Console.WriteLine("WinchX dialog closed");
+                        }
+                        closed = true;
+                        time = 15000;
                     }
-                    closed = true;
-                    time = 15000;
+                }
+                catch (Exception ex)
+                {
+                    App.ReportError("Unable to close the WinchX dialog", ex);
                 }
                 Thread.Sleep(time);
                 loopCount++;
@@ -293,19 +301,27 @@ namespace CGC_Sim_IOS
 
         private void PollTimer_Tick(object sender, EventArgs e)
         {
-            // Only one request at a time, so that they can't pile up if P3DControl stops answering.
-            if (!polling)
+            // An error that got out of here would stop the timer, and so the status, for good.
+            try
             {
-                PollP3DControl();
-            }
-            else if (connected && pollTime.Elapsed > SLOW_REPLY)
-            {
-                textConnection.Text = "P3DControl is slow to answer.";
-            }
+                // Only one request at a time, so that they can't pile up if P3DControl stops answering.
+                if (!polling)
+                {
+                    PollP3DControl();
+                }
+                else if (connected && pollTime.Elapsed > SLOW_REPLY)
+                {
+                    textConnection.Text = "P3DControl is slow to answer.";
+                }
 
-            if (TabWinch.IsSelected)
+                if (TabWinch.IsSelected)
+                {
+                    winchPanel.Refresh();
+                }
+            }
+            catch (Exception ex)
             {
-                winchPanel.Refresh();
+                App.ReportError("Problem updating the station", ex);
             }
         }
 
