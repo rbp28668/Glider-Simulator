@@ -171,9 +171,40 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 With the release DLL on the simulator (Windows 10), the launch started correctly. At roughly 60 knots and a couple of hundred feet the glider stopped responding to the controls. Its attitude was frozen, and it kept rising vertically without moving forward. **The cause isn't known.**
 
-- **Ruled out:** the station's Slew tab wasn't in use, and WinchX was shut down. 400 simulated launches with the release code, in the harness with a fake P3D, didn't reproduce it.
-- **Still possible:** slew turned on another way (such as the Y key), another program freezing or moving the glider (`P3DWinch` freezes it when it takes over), the DLL deciding it had crashed, or something between P3D and the DLL that the harness can't show.
-- **To find out:** the DLL now writes `ASK21_Winch.log` beside itself, and shows "Winch launch stopped: ..." in red if something interrupts a launch. Tested in the harness only. There's no record of the release build being flown in P3D on the development PC, so try that first.
+- **Ruled out:** the station's Slew tab wasn't in use. WinchX was shut down before the launch, and can't have left a freeze behind because the DLL won't launch while one is set. The simulator has the same P3D version as the development PC, 5.4.9.28482.
+- **Not reproduced:** 400 simulated launches with the release code, in the harness with a fake P3D, and several launches in P3D on the development PC with the same release DLL plus logging. One reached 1,200 ft.
+- **The log:** the DLL now writes `ASK21_Winch.log` beside itself, and shows "Winch launch stopped: ..." in red if something interrupts a launch. Both work in P3D.
+
+Tests in P3D on the development PC, 31 December 2026. In every one the glider stopped dead and stayed at the same height, **unlike on the simulator, where it kept rising**:
+
+| Test | Attitude | Forward | Height |
+|---|---|---|---|
+| Slew on (Y) | Frozen | Stopped | Stopped |
+| Position frozen (Ctrl+Shift+P) | Frozen | Stopped | Stopped |
+| Lat/lon only frozen (`FREEZE_LATITUDE_LONGITUDE_SET`) | Frozen | Stopped | Stopped |
+| Crash, on landing | Frozen | Stopped | Stopped |
+
+So once the DLL stops flying the glider, P3D leaves it where it is, and something else must have been raising it. What the simulator's log shows after it freezes should tell which:
+
+| Log | Cause |
+|---|---|
+| "slew is on", height rising | Slew with a climb command. The main suspect: on the development PC, joystick button 2 is "slew up" in slew, and on the Teensy that's the gear lever's "up" switch. |
+| Moved by another program, or a freeze with height rising | Another program setting the height, such as a script or `P3DWinch` |
+| Mode normal, height rising | The DLL still flying it, but wrongly |
+
+**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. `Check.cmd` collects the log, the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
+
+### Airbrake lever on the simulator
+
+The Teensy sends the airbrake lever on the Z axis (`joystick.ino`), but the `Generic` map in `DefaultControlMap.xml`, for joysticks other than the T.A320, has `Spoiler` on the slider, which is the throttle knob. So by default the lever does nothing, and the knob may open the airbrakes slightly.
+
+- **Wanted:** the same assignments as the original K21. They're saved in P3D on the simulator, in `Standard.xml`; `Check.cmd` brings back a copy.
+- **Don't guess the direction.** If it's the wrong way round, closing the lever opens the airbrakes and puts the wheel brake fully on.
+- **When changing it,** give the map a new name (see P3D setup below).
+
+### Installing on a PC without Visual Studio
+
+Use the release build: a debug build needs runtime files that only come with Visual Studio, so P3D can't load it. The release build needs the x64 Visual C++ 2015-2022 Redistributable, which the simulator now has.
 
 ### The DLL's own use of SimConnect
 
