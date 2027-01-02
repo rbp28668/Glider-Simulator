@@ -397,7 +397,10 @@ void WinchableGlider::LogProgress(int mode, double dDeltaT)
     const int stage = GetLaunchStage();
     ++m_updateCount;
 
-    const bool changed = mode != m_loggedMode || stage != m_loggedStage;
+    // Whatever freezes the altitude may do it on and off all the time, so that alone can wait its turn.
+    const int changes = mode ^ m_loggedMode;
+    const bool changed = stage != m_loggedStage || (changes & ~SIMOBJECT_MODE_FREEZE_ALTITUDE) != 0
+        || (changes != 0 && now >= m_nextLogTime);
     if (changed)
     {
         FlightLog::instance().write("Mode %s (0x%x), launch stage %d%s", DescribeMode(mode).c_str(), mode, stage,
@@ -462,9 +465,33 @@ void WinchableGlider::OnPositionInit() {
 // True if the mode flags mean that P3D, not the flight model, is in control of the position.
 // That includes a crash, as the scenario reset puts the glider somewhere else afterwards.
 // Pause is deliberately excluded: the glider doesn't move so the flight model's state is still good.
+// So is freezing the altitude on its own: see FollowAltitude.
 bool WinchableGlider::IsExternallyPositioned(int bfMode) {
     return (bfMode & (SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_CRASH | SIMOBJECT_MODE_FREEZE_POSITION | SIMOBJECT_MODE_FREEZE_ATTITUDE
-        | SIMOBJECT_MODE_FREEZE_ALTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)) != 0;
+        | SIMOBJECT_MODE_FREEZE_LATLON)) != 0;
+}
+
+// Another program can freeze just the altitude so that it can set the height itself, probably to add
+// the lift from thermals. The flight model still flies the glider, but at the height P3D has.
+// Needs m_SurfaceInfo to be up to date.
+void WinchableGlider::FollowAltitude()
+{
+    DXYZ position, orientation, velocity, rotation;
+    if (FAILED(m_pBaseObject->GetPosition(position, orientation, velocity, rotation)))
+    {
+        return;
+    }
+
+    // On the ground the undercarriage sets the height.
+    const double resting = m_SurfaceInfo.m_fElevation + m_flightModel.zOffset() * METRES_TO_FEET;
+    if (position.dY <= resting)
+    {
+        return;
+    }
+
+    StateVector<NumberT>& state = m_flightModel.get_state();
+    const V3d<NumberT> current = state.position();
+    state.set_position(current[0], current[1], (NumberT)(-position.dY * FEET_TO_METRES));
 }
 
 // Set the flight model's state from P3D's position, attitude and velocity.
@@ -657,7 +684,8 @@ bool WinchableGlider::IsReadyToLaunch() const
 // As above, and nothing else is going on.
 bool WinchableGlider::CanLaunch() const
 {
-    return IsReadyToLaunch() && !m_launcher.isLaunching() && !IsExternallyPositioned(m_pBaseObject->GetMode());
+    return IsReadyToLaunch() && !m_launcher.isLaunching() && !IsExternallyPositioned(m_pBaseObject->GetMode())
+        && !(m_pBaseObject->GetMode() & SIMOBJECT_MODE_FREEZE_ALTITUDE); // left on, it might never climb
 }
 
 // Put the cable on and start a launch, if parked.
@@ -1275,6 +1303,12 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
         LogResult("give the ground height", m_pBaseObject->GetSurfaceInformation(m_SurfaceInfo, NULL), m_surfaceResult);
         LogResult("give the weather", m_pBaseObject->GetWeatherInformation(m_WeatherInfo), m_weatherResult);
 
+        const bool altitudeFrozen = (mode & SIMOBJECT_MODE_FREEZE_ALTITUDE) != 0;
+        if (altitudeFrozen)
+        {
+            FollowAltitude();
+        }
+
         FXYZ windVector = m_WeatherInfo.m_vWind; // in feet per second
 
         World world;  // update world from sim
@@ -1298,6 +1332,10 @@ HRESULT WinchableGlider::Update(double dDeltaT) {
 
         // Advance the flight model by exactly the time P3D has asked for.
         m_flightModel.advance(dDeltaT, m_controls, world);
+        if (altitudeFrozen) // take out this step's climb: whatever froze the altitude adds it
+        {
+            FollowAltitude();
+        }
         UpdateFeltForce(dDeltaT);
         LogBadValues();
 

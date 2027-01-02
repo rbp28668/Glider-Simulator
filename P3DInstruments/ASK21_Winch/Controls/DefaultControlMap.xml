@@ -12,7 +12,7 @@
          so after changing the defaults, give the map a new name in both files. -->
     <SimControls.Map>
         <!-- Instructor controls. These are in addition to the standard keys. -->
-        <Name>KEYBOARD_MAIN.ASK21Winch3</Name>
+        <Name>KEYBOARD_MAIN.ASK21Winch4</Name>
         <Entry>
             <Key>CTRL+F5</Key>
             <Down>WinchPowerDown</Down>
@@ -35,7 +35,7 @@
         </Entry>
     </SimControls.Map>
     <SimControls.Map>
-        <Name>T.A320 Copilot.ASK21Winch3</Name>
+        <Name>T.A320 Copilot.ASK21Winch4</Name>
         <Axis>
             <AxName>XAxis</AxName>
             <Index>0</Index>
@@ -112,10 +112,11 @@
             <AxNull>1</AxNull>
         </Axis>
         <Axis>
-            <AxName>Slider</AxName>
-            <Index>6</Index>
+            <!-- As the original K21 has it on the simulator, where the slider is the throttle knob -->
+            <AxName>ZAxis</AxName>
+            <Index>2</Index>
             <AxEvent>Spoiler</AxEvent>
-            <AxScale>127</AxScale>
+            <AxScale>-127</AxScale>
             <AxNull>1</AxNull>
         </Axis>
         <Entry>

@@ -111,6 +111,7 @@ class __declspec(uuid("{22E0950B-ABD1-4E5C-AF6C-E070FD0A8EBD}")) WinchableGlider
     void ReportInterruptedLaunch(const char* reason);
 
     void SyncStateFromBase();
+    void FollowAltitude();
     void CancelLaunch();
     void ResetWinchPower();
     bool StartLaunch();
@@ -286,11 +287,11 @@ public:
     // Method for the main simulation to call into to do the actual update.
     HRESULT Update(double dDeltaT);
 
-    // Normal mode - when none of the flags are set
+    // Normal mode - when none of the flags are set. Not SIMOBJECT_MODE_FREEZE_ALTITUDE: see FollowAltitude.
     BOOL IsNormalMode() const
     {
         return (0 == (m_pBaseObject->GetMode() & (SIMOBJECT_MODE_PAUSE | SIMOBJECT_MODE_DISABLED | SIMOBJECT_MODE_SLEW | SIMOBJECT_MODE_CRASH | SIMOBJECT_MODE_FREEZE_POSITION
-            | SIMOBJECT_MODE_FREEZE_ATTITUDE | SIMOBJECT_MODE_FREEZE_ALTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)));
+            | SIMOBJECT_MODE_FREEZE_ATTITUDE | SIMOBJECT_MODE_FREEZE_LATLON)));
     }
 
     void GetGlobalData();

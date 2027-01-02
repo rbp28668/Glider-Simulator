@@ -146,12 +146,12 @@ A new machine needs all of these.
 2. **`aircraft.cfg`:** in `SimObjects\Airplanes\ASK 21_SimulatorWinch`, `[General]` needs:
    ```
    CategoryId={22e0950b-abd1-4e5c-af6c-e070fd0a8ebd}
-   ControlMapName=ASK21Winch3
+   ControlMapName=ASK21Winch4
    ControlMapFile=Controls\DefaultControlMap.xml
    ```
    The version before the control map lines were added is `aircraft.cfg.bak`.
-3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. The copy on this machine is up to date.
-4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch3`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
+3. **Control map:** copy `ASK21_Winch\Controls\DefaultControlMap.xml` to `Controls` in the aircraft folder. This machine still has the `ASK21Winch3` version, which is the same for the T.A320.
+4. **Changing the default buttons:** P3D saves its own copy of the map in `%APPDATA%\Lockheed Martin\Prepar3D v5\Controls\Standard.xml` and then ignores changes to our file. After changing the defaults, give the map a new name in both `DefaultControlMap.xml` and `aircraft.cfg`. This is why it's now `ASK21Winch4`. Buttons are numbered from 0 here, so button 2 is the one Windows calls button 3.
 5. **Yaw string:** the string in the 3D cockpit is a gauge, `panel\b21_yawstring_v2\yawstring.xml`, drawn on the model's `$PAN4` texture. It used to follow the slip ball, which made it move only about half as far as it should. Its rotation script is now `(A:YAW STRING ANGLE,radians)`. The original is `yawstring.xml.bak`.
 6. **`exe.xml`:** in `C:\ProgramData\Lockheed Martin\Prepar3D v5`, starts P3DControl, P3DInstruments and P3DToPDA. Add `-minimised` to each `<CommandLine>` to start them minimised, as P3D has no setting for that and the instructor station no longer does it. Install the new programs first: older ones stop if they're given an option they don't know.
 
@@ -170,44 +170,28 @@ The aircraft folder also holds an old `add-on.xml` and `ASK21_Winch.dll`, which 
 
 ## To investigate
 
-### Glider froze during a launch on the simulator (reported 31 December 2026)
+### Glider froze during a launch on the simulator (31 December 2026 and 2 January 2027)
 
-With the release DLL on the simulator (Windows 10), the launch started correctly. At roughly 60 knots and a couple of hundred feet the glider stopped responding to the controls. Its attitude was frozen, and it kept rising vertically without moving forward. **The cause isn't known.**
+**Cause:** something turned on P3D's altitude freeze, and nothing else, as the glider reached about 35 ft and 64-67 knots. The DLL treated any freeze as P3D taking over, so it stopped flying the glider and dropped the cable. The height kept rising at the speed it had at that moment.
 
-- **Ruled out:** the station's Slew tab wasn't in use. WinchX was shut down before the launch, and can't have left a freeze behind because the DLL won't launch while one is set. The simulator has the same P3D version as the development PC, 5.4.9.28482.
-- **Not reproduced:** 400 simulated launches with the release code, in the harness with a fake P3D, and several launches in P3D on the development PC with the same release DLL plus logging. One reached 1,200 ft.
-- **The log:** the DLL now writes `ASK21_Winch.log` beside itself, and shows "Winch launch stopped: ..." in red if something interrupts a launch. Both work in P3D.
+- **The evidence:** the DLL's log from the simulator on 2 January 2027. Two launches ended with "altitude frozen" (mode 0x40). Three later ones, with all the plugins closed, had no freeze. One reached 1,656 ft on the cable.
+- **Which plugin isn't known.** CumulusX (1.9.1.2) is the main suspect: it simulates thermals, so has a reason to set the height. WinchX is the other, but was closed when it froze on 31 December. P3DInstruments and P3DToPDA never send P3D a command, and P3DControl's own position freeze also pauses P3D and freezes everything.
+- **The fix:** an altitude freeze on its own no longer stops the DLL. It flies the glider at whatever height P3D has (`WinchableGlider::FollowAltitude`), except on the ground, where the undercarriage sets the height. Slew, crash and the other freezes still end a launch, and a launch won't start while the altitude is frozen.
+- **Tested in the harness only,** not in P3D or with CumulusX: frozen launches match a normal one, including a freeze that flickers on and off or starts in the ground run; lift raises the glider; landings are normal. If a program freezes the altitude and never moves it, the glider flies on at that height.
+- **Until it's been tried in P3D,** close all the plugins before flying the winch glider.
 
-Tests in P3D on the development PC, 31 December 2026. In every one the glider stopped dead and stayed at the same height, **unlike on the simulator, where it kept rising**:
+"Sent" in the log is the position the flight model last asked P3D for, and "updates" is how often P3D has called the DLL since the previous line.
 
-| Test | Attitude | Forward | Height |
-|---|---|---|---|
-| Slew on (Y) | Frozen | Stopped | Stopped |
-| Position frozen (Ctrl+Shift+P) | Frozen | Stopped | Stopped |
-| Lat/lon only frozen (`FREEZE_LATITUDE_LONGITUDE_SET`) | Frozen | Stopped | Stopped |
-| Crash, on landing | Frozen | Stopped | Stopped |
+**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. It covers installing both changes and adding the plugins back one at a time. `Check.cmd` collects the logs and the joystick assignments, and lists every program running.
 
-So once the DLL stops flying the glider, P3D leaves it where it is, and something else must have been raising it. What the simulator's log shows after it freezes should tell which:
-
-| Log | Cause |
-|---|---|
-| "slew is on", height rising | Slew with a climb command. The main suspect: on the development PC, joystick button 2 is "slew up" in slew, and on the Teensy that's the gear lever's "up" switch. |
-| Moved by another program, or a freeze with height rising | Another program setting the height, such as a script or `P3DWinch` |
-| Mode normal, height rising, "sent" the same as P3D's position | The DLL still flying it, but wrongly. "Flight model has replaced ... invalid numbers" means a calculation failed. |
-| Mode normal, "sent" different from P3D's position | P3D not doing what the DLL asks. Look for "P3D refused to ...". |
-| Lines stop, or "updates" falls to almost nothing | P3D no longer updating the DLL |
-
-"Sent" is the position the flight model last asked P3D for, and "updates" is how often P3D has called the DLL since the previous line. The log also has SimConnect and sound failures. In a launch to 1,460 ft in P3D on the development PC, "sent" matched P3D's position on every line and nothing was refused.
-
-**Next visit:** take `P3DInstruments/x64/ForSimulator` (not in git) and follow its `READ ME FIRST.txt`. Run `Check.cmd` before starting P3D, as versions of P3DControl from before 31 December 2026 overwrite the day's log when they start. It collects the flight log, P3DControl's logs (without the logons), the instructor station's messages and errors, the joystick assignments and the likely programs. Note the scenario, whether crash detection is on, and whether anyone had just moved the gear lever or touched the keyboard.
+**Also in that log:** on the launch at 17:38 the glider was still on the cable when 59 degrees nose down with 51 degrees of bank. Not looked into.
 
 ### Airbrake lever on the simulator
 
-The Teensy sends the airbrake lever on the Z axis (`joystick.ino`), but the `Generic` map in `DefaultControlMap.xml`, for joysticks other than the T.A320, has `Spoiler` on the slider, which is the throttle knob. So by default the lever does nothing, and the knob may open the airbrakes slightly.
+The original K21 there has the spoilers on the Z axis with scale -127 (its `Standard.xml`, 2 January 2027), and the Teensy sends the lever on that axis. The winch glider had them on the slider, which is the throttle knob, so the lever did nothing. The `Generic` map now matches the original. The T.A320's map still uses its slider.
 
-- **Wanted:** the same assignments as the original K21. They're saved in P3D on the simulator, in `Standard.xml`; `Check.cmd` brings back a copy.
-- **Don't guess the direction.** If it's the wrong way round, closing the lever opens the airbrakes and puts the wheel brake fully on.
-- **When changing it,** give the map a new name (see P3D setup below).
+- **Not tried yet.** Before launching, check that lever forward is closed and lever back is open. The wrong way round, closing the lever opens the airbrakes and puts the wheel brake fully on.
+- **To install it,** run the kit's `Install-Airbrakes.cmd`. The map is now called `ASK21Winch4`, so P3D takes the new defaults.
 
 ### Installing on a PC without Visual Studio
 
