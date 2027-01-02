@@ -974,15 +974,21 @@ double WinchableGlider::GetVarioRate() const
 
 // The string lies along the airflow, so it blows to the left when slipping to the right, or when
 // there's a crosswind from the right on the ground. The slip ball shows neither directly: it only
-// feels forces. The string stays straight when there's too little air, from any direction, to move it.
+// feels forces. The air speeds up sideways as it goes round the fuselage, so the string swings further
+// than the sideslip angle: by CROSSFLOW times for small angles, but the same when side on. It stays
+// straight when there's too little air, from any direction, to move it.
+// It's well ahead of the CG, so yawing to the right swings it into air from the right.
 double WinchableGlider::GetYawString() const
 {
     static const double LIMP_SPEED = 1.0;   // m/s, about 2 knots
     static const double FLYING_SPEED = 2.0; // m/s, about 4 knots
+    static const double CROSSFLOW = 3.0;    // an estimate, not measured
+    static const double AHEAD_OF_CG = 1.7;  // m, estimated: on the canopy, just in front of the pilot's eye
     const V3d<NumberT> air = m_flightModel.get_air_velocity();
-    const double speed = sqrt(air[0] * air[0] + air[1] * air[1]);
+    const double sideways = air[1] + AHEAD_OF_CG * m_flightModel.get_state().angular_velocity()[2];
+    const double speed = sqrt(air[0] * air[0] + sideways * sideways);
     const double lift = max(min((speed - LIMP_SPEED) / (FLYING_SPEED - LIMP_SPEED), 1.0), 0.0);
-    return lift > 0 ? -atan2(air[1], air[0]) * lift : 0.0;
+    return lift > 0 ? -atan2(CROSSFLOW * sideways, air[0]) * lift : 0.0;
 }
 
 STDMETHODIMP WinchableGlider::GetAirspeedIndicated(__in const ISimObject& Sim, __out double& dProperty, __in int iIndex)

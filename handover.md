@@ -102,7 +102,7 @@ The DLL now provides these under P3D's standard names, for the cockpit gauges an
 | `TURN COORDINATOR BALL` | Positive to the right, full scale at 0.5 rad. |
 | `G FORCE` | |
 | `VARIOMETER RATE` | Total energy. `P3DInstruments` ignores it and works out its own from height and airspeed. |
-| `YAW STRING ANGLE` | Positive when the free end is to the right; follows the airflow including wind, so a crosswind moves it on the ground; fully follows it from 2 m/s (4 knots), straight below 1 m/s. Moves the yaw string in the 3D cockpit, see P3D setup below. |
+| `YAW STRING ANGLE` | Positive when the free end is to the right; swings about 3 times as far as the sideslip angle when that is small (`CROSSFLOW`, an estimate), tapering to the true angle side on, as the air speeds up round the fuselage; includes the yaw rate, as the string is about 1.7 m ahead of the CG (`AHEAD_OF_CG`, also an estimate), and wind, so a crosswind moves it on the ground; fully follows it from 2 m/s (4 knots), straight below 1 m/s. Moves the yaw string in the 3D cockpit, see P3D setup below. |
 | `TURN INDICATOR SWITCH`, `VARIOMETER SWITCH` | Always on |
 
 Altitudes, compass and radio are left to P3D. `P3DInstruments` now sends `yawstringangle`, but no panel in `CondorInstrumentsJFX` shows it.
